@@ -1,19 +1,16 @@
 <div align="center">
 
-# 轻言 Whisper
+# Whisper Pro
 
-**让通知自己开口说话。**
+**群聊通知智能整理 · HarmonyOS 实验性全功能版。**
 
-鸿蒙原生「通知第二大脑」：不拦截、不打扰，自动听通知 → 过滤噪音 → 提炼重点 → 变成待办。
+不拦截、不打扰，在通知落地的那一刻做本地分拣：过滤噪音 → 提炼重点 → 归类待办 → 沉淀情报。
 
-[![HarmonyOS](https://img.shields.io/badge/HarmonyOS-7%20%7C%20API%2026-1f6feb?style=flat-square)](https://developer.huawei.com/consumer/cn/)
-[![ArkTS](https://img.shields.io/badge/ArkTS-ArkUI%20V2-00b4d8?style=flat-square)](https://developer.huawei.com/consumer/cn/arkts/)
-[![Stage Model](https://img.shields.io/badge/Stage%20Model-AbilityKit-6a4c93?style=flat-square)](#-架构)
-[![Version](https://img.shields.io/badge/version-1.11.3-success?style=flat-square)](#-版本状态)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](./LICENSE)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)](#-参与贡献)
-
-[产品理念](#-为什么做轻言) · [功能亮点](#-功能亮点) · [架构](#-架构) · [快速开始](#-快速开始) · [路线图](#-路线图) · [诚实边界](#-诚实边界)
+[![HarmonyOS NEXT](https://img.shields.io/badge/HarmonyOS%20NEXT-API%2026-1f6feb?style=flat-square)](https://developer.huawei.com/consumer/cn/)
+[![ArkTS](https://img.shields.io/badge/ArkTS-ArkUI-00b4d8?style=flat-square)](https://developer.huawei.com/consumer/cn/arkts/)
+[![Stage Model](https://img.shields.io/badge/Stage%20Model-AbilityKit-6a4c93?style=flat-square)](#-目录结构)
+[![Version](https://img.shields.io/badge/version-2.1.0%20(2100000)-success?style=flat-square)](#-版本与基线)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](#-许可证)
 
 </div>
 
@@ -23,155 +20,182 @@
 
 <div align="center">
 
-| 首页 · AI 简报总览 | 事项 · 待办列表 | 洞察 · 统计 |
+| 首页 · 简报总览 | 事项 · 待办列表 | 洞察 · 统计 |
 |:---:|:---:|:---:|
 | <img src="screenshots/01-home.jpeg" width="230" /> | <img src="screenshots/02-tasks.jpeg" width="230" /> | <img src="screenshots/03-insights.jpeg" width="230" /> |
 
-| AI 助理 · 对话 | 桌面服务卡片 |
+| 对话页（基线参考界面） | 桌面服务卡片 |
 |:---:|:---:|
 | <img src="screenshots/04-assistant.jpeg" width="230" /> | <img src="screenshots/05-widgets.jpeg" width="230" /> |
 
 </div>
 
----
-
-## 💡 为什么做轻言
-
-群消息一天几百条，真正需要你处理的可能只有三条：**有人 @ 了你、有人让你明天之前交东西、有条通知必须今天看**。
-
-翻聊天记录找这三条，代价是十几分钟和一整天的注意力碎片。
-
-轻言不改别人的应用、不拦截通知，只在**通知落地的那一刻**做一件事：读懂它，把噪音扔掉，把重点留下来。
-
-```
-监听系统通知 → 噪音过滤 → 语义提炼 → 归类（@我 / 待办 / 重要）→ 待办闭环 → 主动提醒
-```
+> 截图来自基线版本界面，随功能回补迭代会更新。
 
 ---
 
-## ✨ 功能亮点
+## 📌 项目简介
+
+Whisper Pro 是「群聊通知智能整理」应用的 **Pro 分叉仓**，定位为全功能试验田：所有新功能、优化与试验先在本仓落地验证。
+
+- 应用显示名：**Whisper Pro**（不含"轻言"字样）
+- 包名（bundleName）：`com.notification.intelligence.pro`
+- 版本线：**2.1.0**（versionCode `2100000`）
+- 开源仓库：`qingyan-whisper-pro`，组织 **EXtreameChallenge**，同步镜像 GitHub / Gitee / GitCode 三平台
+- 默认架构：**纯单机**——无 `INTERNET` 权限，通知与情报数据仅存本机
+
+---
+
+## 🧭 双版本战略
+
+本项目与上架版仓库 `qingyan-whisper`（应用名「轻言Whisper」）是同一条产品线的两个分叉，分工如下：
+
+| 版本 | 仓库 | 定位 | 状态与边界 |
+|---|---|---|---|
+| 上架版 | `qingyan-whisper` | **减法过审版**：按华为上架审核红线裁剪权限与功能 | 已冻结，只接收审核驳回修复；新功能不再进入 |
+| Pro 版（本仓） | `qingyan-whisper-pro` | **全功能试验田**：新功能、优化、试验只发生在本仓 | 迭代进行中，功能稳定性与合规性在此验证 |
+
+### 功能下放三道闸
+
+Pro 仓验证过的功能，要下放回上架版，必须依次通过三道闸门，**单向流动，上架版永不回流**：
+
+1. **稳定**：回归测试通过，无已知阻断性缺陷；
+2. **合规**：符合华为应用市场上架审核红线（权限、隐私、内容口径）；
+3. **资质**：涉及 AI 生成服务等需要经营/服务资质的能力，资质齐备后方可上架。
+
+> 上架版仓库冻结不在本仓讨论范围；本仓的问题与 PR 仅针对 Pro 版。
+
+---
+
+## ✨ 功能清单（按状态分层）
+
+### 一、基线功能（来自上架版 r5 代码，已具备）
 
 | 能力 | 说明 |
 |---|---|
-| 🔔 **通知自动分拣** | 基于 `NotificationListener` 读取通知，按 @我 / 待办事项 / 重要通知三类归档，闲聊噪音不进主视图 |
-| 🧠 **双层语义提炼** | 端侧规则引擎兜底（离线可用），可选接入 OpenAI 兼容端点做更强语义抽取，端点与 Key 由用户自填、只存本机 |
-| ✅ **待办闭环** | 一键回跳原会话、标记完成、查看历史流水；待办不再是「记在脑子里」 |
-| 📊 **情报洞察** | 最活跃会话 / 最活跃成员排行、时段分布，看清自己的注意力被谁占用 |
-| 🖥️ **桌面服务卡片** | 2×2、双卡片形态，把今日情报钉在桌面 |
-| 🌙 **安静时段 & 深色模式** | 自定义免打扰时段，完整适配系统深浅色 |
-| 🔒 **本地应用锁** | 口令以 salt + SHA-256 摘要存储，不存明文；隐私与安全中心统一收口 |
-| 🪶 **纯单机上架版** | 发布版不含 INTERNET 权限，运行期不主动联网，数据默认不出设备 |
+| 通知自动分拣 | 通过通知订阅监听读取通知，按 @我 / 待办事项 / 重要通知等类别归档，闲聊噪音不进主视图 |
+| 本地规则引擎 | `RuleClassifier` 规则分类 + `OnDeviceNlpService` 端侧处理，离线可用，不依赖联网 |
+| 待办闭环 | 事项查看、详情、历史流水；待办不再只记在脑子里 |
+| 情报洞察 | 会话与成员活跃度、时段分布等统计视图 |
+| 桌面服务卡片 | `FormAbility` / widget 卡片，把今日情报钉在桌面 |
+| 本地数据库 | sqlite 存储，`DatabaseHelper` 统一收口，`NotificationDao` / `IntelligenceDao` 数据访问层 |
+| 纯单机运行 | 无 `INTERNET` 权限，运行期不主动联网，数据默认不出设备 |
+
+### 二、第一批回补（🚧 进行中）
+
+以下功能从下架/裁剪状态回补到 Pro 仓，代码与验收仍在进行中，**尚未完成**：
+
+| 功能 | 状态 |
+|---|---|
+| 应用锁 / 生物识别 | 🚧 进行中 |
+| 摇一摇（加速度计传感器交互） | 🚧 进行中 |
+| ChatPage 对话页 | 🚧 进行中 |
+
+### 三、第二批规划（📋 规划中，尚未开工）
+
+| 方向 | 状态与边界 |
+|---|---|
+| AI 问答 / 本地助理 | 📋 规划中；联网调用大模型端点的能力属第二批，**本仓当前默认纯单机**，不在第一批范围 |
+| 端侧语义能力增强、平板/PC 布局适配等 | 📋 规划中，优先级以 Issue 与路线图为准 |
+
+> 路线图是方向不是承诺；标注"进行中/规划中"的能力不代表已可用。
 
 ---
 
-## 🏗 架构
+## 🧱 技术栈
 
-```mermaid
-flowchart LR
-    A[系统通知] --> B[NotificationSubscriberExtAbility]
-    B --> C{噪音过滤<br/>RuleClassifier}
-    C -->|噪音| X[丢弃]
-    C -->|有效| D[语义提炼<br/>AIExtractService / OnDeviceNlpService]
-    D --> E[(RelationalStore<br/>本地数据库)]
-    E --> F[首页 · 简报总览]
-    E --> G[事项 · 待办闭环]
-    E --> H[洞察 · 统计]
-    E --> I[服务卡片 FormAbility]
-    D -. 可选 .-> J[OpenAI 兼容端点]
-```
-
-**分层**：`pages`（页面）→ `services`（监听 / 摘要 / 简报 / 账号 / 应用锁）→ `ai`（规则引擎 + 提炼）→ `database`（Helper / Dao）→ `models`，跨端状态由 `ContinuationStateService` 承载，服务卡片走独立 `FormAbility`。
+- **平台**：HarmonyOS NEXT（API 26）
+- **语言 / UI**：ArkTS / ArkUI，Stage Model（AbilityKit）
+- **构建**：DevEco Studio + hvigor 构建体系
+- **本地规则引擎**：`RuleClassifier`（端侧分类，离线可用）
+- **数据存储**：sqlite（`DatabaseHelper` + DAO 层），数据仅存本机
+- **服务卡片**：`WidgetCard` / `FormAbility`
+- **架构约束**：纯单机，无 `INTERNET` 权限
 
 ---
 
 ## 🚀 快速开始
 
-**环境**
+### 环境要求
 
-- [DevEco Studio](https://developer.huawei.com/consumer/cn/deveco-studio/)（配套 HarmonyOS 7 / API 26 SDK）
+- [DevEco Studio](https://developer.huawei.com/consumer/cn/deveco-studio/)（配套 HarmonyOS NEXT / API 26 SDK）
 - ohpm（DevEco Studio 自带）
+- 运行/调试：模拟器或已授权的开发者设备
 
-**四步跑起来**
+### 构建步骤
 
-```bash
-git clone https://github.com/EXtreameChallenge/qingyan-whisper.git
-cd qingyan-whisper
-ohpm install
-```
+1. 克隆仓库（三平台任选其一，组织 `EXtreameChallenge`，仓库 `qingyan-whisper-pro`）：
 
-1. 复制脱敏模板：`build-profile.json5.example` → `build-profile.json5`，填入**你自己的**调试签名信息（真机运行需要；该文件已被 `.gitignore` 屏蔽）。
-2. DevEco Studio 打开工程根目录 → `Build → Build Hap(s)`；命令行构建为 `hvigorw assembleHap`（若本机未生成 hvigor wrapper，直接用 IDE 构建）。
-3. 安装到模拟器 / 真机，首次启动按引导授予**通知使用权**（设置 → 通知 → 通知使用权 → 轻言）。
-4. 想用 AI 提炼：进入「我的 → AI 引擎」，填自己的兼容端点与 Key；不填则走端侧规则引擎，功能完整可用。
+   ```bash
+   git clone https://github.com/EXtreameChallenge/qingyan-whisper-pro.git
+   cd qingyan-whisper-pro
+   ```
 
-> 仓库不含任何发布签名证书、密钥库（`.p12/.cer/.p7b`）或 Profile。要上架请按华为官方文档在本机生成并自行保管签名材料。
+2. 安装依赖：
+
+   ```bash
+   ohpm install
+   ```
+
+3. 准备签名配置：把脱敏模板 `build-profile.json5.example` 复制为 `build-profile.json5`，填入**你自己机器**的调试签名信息（`build-profile.json5` 与 `sign/` 均已在 `.gitignore` 中，不入库）。最快方式：DevEco Studio 打开工程 → File → Project Structure → Signing Configs → 勾选自动生成签名，IDE 会生成并回写真实文件。
+
+4. 构建：
+   - IDE：DevEco Studio 打开工程根目录 → Build → Build Hap(s)；
+   - 命令行：`hvigorw assembleHap`。
+
+5. 安装到模拟器 / 开发者设备；首次启动按引导授予**通知使用权**（设置 → 通知 → 通知使用权 → Whisper Pro）。
+
+> 仓库不包含任何发布签名证书、密钥库（`.p12` / `.cer` / `.p7b`）或 Profile。要上架请按华为官方文档在本机生成并自行保管签名材料。
 
 ---
 
-## 📂 项目结构
+## 📂 目录结构
 
 ```
-qingyan-whisper/
-├── AppScope/                       # 应用级配置（bundleName / 版本 / 图标）
-├── entry/src/main/ets/
-│   ├── entryability/                # 入口 Ability
-│   ├── extensionability/            # 通知订阅扩展 Ability
-│   ├── formability/ + widget/       # 服务卡片
-│   ├── pages/                       # 首页 / 事项 / 洞察 / AI 助理 / 我的 / 登录
-│   ├── services/                    # 监听、摘要、简报、设置、账号、应用锁
-│   ├── ai/                          # 规则引擎 + 语义提炼
-│   ├── database/                    # RelationalStore Helper / Dao
-│   ├── components/ · models/        # 组件与数据模型
-│   └── constants/ · utils/          # 设计令牌与工具
-├── entry/src/main/resources/        # base / dark / rawfile（内嵌思源宋体）
-├── docs/                            # 产品定义、需求规格、设计契约、路线图
-├── screenshots/                     # README 截图
-├── build-profile.json5.example      # 签名配置脱敏模板
+qingyan-whisper-pro/
+├── AppScope/                         # 应用级配置（bundleName / 版本 / 图标）
+├── entry/src/main/
+│   ├── ets/
+│   │   ├── entryability/             # 入口 Ability
+│   │   ├── formability/ + widget/    # 服务卡片
+│   │   ├── pages/                    # 页面（首页 / 事项 / 洞察 / 历史 / 我的等）
+│   │   ├── services/                 # 监听、摘要、偏好、接续、主题等服务
+│   │   ├── ai/                       # 本地规则引擎 RuleClassifier + 提炼服务
+│   │   ├── database/                 # DatabaseHelper 与 DAO 层
+│   │   ├── models/                   # 数据模型
+│   │   ├── components/               # 通用组件
+│   │   └── utils/                    # 工具与设置项
+│   └── resources/                    # base / dark 资源（图标、颜色、文案、卡片配置）
+├── docs/                             # 项目文档（产品定义、规格、设计、路线图）
+├── screenshots/                      # README 截图
+├── build-profile.json5.example       # 签名配置脱敏模板
+├── hvigorfile.ts                     # hvigor 构建配置
 └── LICENSE
 ```
 
 ---
 
-## 🗺 路线图
+## 🔗 与上架版 `qingyan-whisper` 的关系
 
-| 阶段 | 内容 | 状态 |
-|---|---|---|
-| v1.11.3 | 纯单机化改造：移除 INTERNET 权限、精简权限集、本地应用锁与隐私中心 | ✅ 已提交应用市场审核 |
-| 下一步 | 通知使用权引导自动跳转、首次配置向导优化 | 🚧 进行中 |
-| 计划中 | 端侧语义能力增强（实体 / 时间抽取）、平板与 PC 布局适配 | 📋 规划 |
-| 计划中 | 跨端接续完善、华为账号端到端登录 | 📋 规划 |
-| 长期 | 可插拔的本地模型推理、可导出/可迁移的本地知识库 | 🌱 构想 |
-
-> 路线图是方向不是承诺；欢迎在 Issues 里投票决定优先级。
+- 同一产品的双分叉：上架版负责过审上架，Pro 版负责功能试验与迭代；
+- 代码单向流动：Pro → 上架版须过"稳定 / 合规 / 资质"三道闸；上架版的修复不反向回流 Pro 仓；
+- 本仓基线保留 v1.11.3 开源首发（提交 `6cf11eb`）；当前基线为上架版 r5 代码（提交 `7d1d572`，即 2.0.0 双线提交包同源）；
+- 两个仓库的问题、PR 与讨论分别在各自仓库内处理。
 
 ---
 
 ## 🔐 隐私与数据
 
-- 情报、待办、通知内容全部存在本机 `RelationalStore`，**默认不上传**。
-- AI 端点与 API Key 仅保存在本机 Preferences，**不入源码、不随仓库发布**。
-- 仓库经过敏感信息清理：不含签名口令、密钥、证书、个人联系方式与学籍信息。
-- 二次分发请同时遵守华为应用市场与所选 AI 服务商的条款。
-
----
-
-## ⚠️ 诚实边界
-
-工程事实，先说清楚，比事后解释便宜：
-
-- 发布版**移除了 INTERNET 权限**，运行期不主动联网；AI 能力需自行配置兼容端点后才可用，否则只有端侧规则引擎。
-- 华为账号登录用的 `client_id` 是测试占位值，端到端登录**尚未验证**；真实登录需在 AppGallery Connect 建应用、填真实 App ID 并配置签名指纹。
-- 通知监听效果受系统授权状态、目标应用通知设置与文案格式影响，不同机型可能不同。
-- AI 生成内容由所选模型产出，本项目不对其准确性、完整性作保证。
+- 通知、情报、待办全部存本机数据库，**默认不上传**；
+- 本仓当前不含 `INTERNET` 权限；第二批规划的联网 AI 能力落地前，运行期不发起联网请求；
+- 仓库不夹带签名口令、密钥、证书、访问令牌、个人隐私数据或本机绝对路径。
 
 ---
 
 ## 🤝 参与贡献
 
-Issue 与 PR 都欢迎。提交前请确认：**没有夹带签名材料、访问令牌、个人隐私数据或本机绝对路径**。提交贡献即表示同意以 Apache-2.0 发布。
+Issue 与 PR 都欢迎。提交前请确认：未夹带签名材料、访问令牌、个人隐私数据或本机绝对路径；未提交 `build-profile.json5`、`sign/` 及证书/密钥库文件。
 
 ## 📄 许可证
 
-[Apache License 2.0](./LICENSE) © 2026 轻言 Whisper Contributors。内嵌思源宋体遵循 SIL OFL 1.1（见 `entry/src/main/resources/rawfile/OFL-LICENSE.txt`）。
-
-<div align="center"><sub>如果这个项目让你少翻了几次聊天记录，点个 ⭐ 是最好的鼓励。</sub></div>
+以仓根 [LICENSE](./LICENSE) 为准：**Apache License 2.0**。提交贡献即表示同意按 Apache-2.0 发布。
