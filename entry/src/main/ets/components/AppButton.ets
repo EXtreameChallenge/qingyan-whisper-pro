@@ -12,8 +12,8 @@ import { Typography } from '../constants/DesignTokens';
  */
 @ComponentV2
 export struct AppButton {
-  @Param accentColor: string = '#C4704B';
-  @Param accentSoftColor: string = '#F5E6DC';
+  @Param accentColor: string = '#6D28A6';
+  @Param accentSoftColor: string = '#F1E8F8';
   @Param label: string = '';
   @Param variant: string = 'primary';
   @Param btnSize: string = 'md';

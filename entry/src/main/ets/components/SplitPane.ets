@@ -34,7 +34,7 @@ import { Layout } from '../constants/DesignTokens';
 @ComponentV2
 export struct SelectableItem {
   @Param isSelected: boolean = false;
-  @Param accent: ResourceColor = '#C4704B';
+  @Param accent: ResourceColor = '#6D28A6';
   @Require @Param content: WrappedBuilder<[]> | null = null;
   @Param onTap: () => void = () => {};
 

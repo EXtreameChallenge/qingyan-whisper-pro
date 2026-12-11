@@ -17,7 +17,7 @@ import { CalendarPage } from './CalendarPage';
  */
 @ComponentV2
 export struct ItemsPage {
-  @Param themeAccent: string = '#C4704B';
+  @Param themeAccent: string = '#6D28A6';
   @Local segmentIndex: number = 0; // 0=待办, 1=历史流水
   @Local viewMode: string = 'list'; // list | calendar（仅待办段有效）
   /** 平板分栏：当前选中的待办 id，-1 表示未选中 */
@@ -117,7 +117,7 @@ export struct ItemsPage {
               .fontSize(16)
               .fontWeight(Weight.TITLE)
               .fontColor($r('app.color.color_text_secondary'))
-            Text('AI 提炼的时间、地点、人物与摘要会显示在这里')
+            Text('本地提炼的时间、地点、人物与摘要会显示在这里')
               .fontFamily(Typography.SANS_FAMILY)
               .fontSize(12)
               .fontColor($r('app.color.color_text_tertiary'))

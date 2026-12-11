@@ -9,7 +9,7 @@ import { Layout, MotionToken, Radius, Typography, Weight } from '../constants/De
 @ComponentV2
 export struct WideNavigationRail {
   @Param currentTab: number = 0;
-  @Param accent: string = '#C4704B';
+  @Param accent: string = '#6D28A6';
   @Param onSelect: (index: number) => void = () => {};
 
   @Builder
@@ -42,8 +42,7 @@ export struct WideNavigationRail {
       this.navItem('首页', $r('sys.symbol.house'), $r('sys.symbol.house_fill'), 0)
       this.navItem('事项', $r('sys.symbol.checkmark_clipboard'), $r('sys.symbol.checkmark_clipboard_fill'), 1)
       this.navItem('洞察', $r('sys.symbol.square_grid_2x2'), $r('sys.symbol.square_fill_grid_2x2'), 2)
-      this.navItem('AI 助理', $r('sys.symbol.message'), $r('sys.symbol.message_fill'), 3)
-      this.navItem('我的', $r('sys.symbol.person'), $r('sys.symbol.person_fill'), 4)
+      this.navItem('我的', $r('sys.symbol.person'), $r('sys.symbol.person_fill'), 3)
     }
     .width(Layout.WIDE_NAV_WIDTH)
     .height('100%')

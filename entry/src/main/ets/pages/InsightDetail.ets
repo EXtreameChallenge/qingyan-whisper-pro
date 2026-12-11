@@ -256,7 +256,7 @@ export struct InsightDetail {
 
           ListItem() {
             Column({ space: 14 }) {
-              this.detailRow('AI 提炼', this.apiCount)
+              this.detailRow('本地提炼', this.apiCount)
               this.detailRow('规则引擎', this.ruleCount)
               this.detailRow('历史数据', this.legacyCount)
             }

@@ -6,16 +6,14 @@ import { ProfilePage } from './ProfilePage';
 import { InsightsPage } from './InsightsPage';
 import { ItemsPage } from './ItemsPage';
 import { subscribeDataChanged, unsubscribeDataChanged } from '../services/DataRefreshBus';
-import { ChatPage } from './ChatPage';
 import { TextModifier, uiMaterial } from '@kit.ArkUI';
 import { promptAction, router } from '@kit.ArkUI';
-import { vibrator, sensor } from '@kit.SensorServiceKit';
+import { vibrator } from '@kit.SensorServiceKit';
 import { pasteboard, emitter } from '@kit.BasicServicesKit';
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { picker, fileIo } from '@kit.CoreFileKit';
 import { NotificationListenerService } from '../services/NotificationListenerService';
 import { DataResetService } from '../services/DataResetService';
-import { DemoDataService } from '../services/DemoDataService';
 import { ErrorState } from '../components/ErrorState';
 import { Spacing, Radius, FontSize, Layout, Typography, MotionToken, ShadowToken, Weight, Themes, ThemePalette, ThemeTone } from '../constants/DesignTokens';
 import { AppText } from '../components/AppText';
@@ -25,14 +23,11 @@ import { AIGreetingService, GreetingStats, AiTextResult } from '../services/AIGr
 import { AgentPreferenceService } from '../services/AgentPreferenceService';
 import { LiveViewService, LiveViewState } from '../services/LiveViewService';
 import { ContinuationStateService } from '../services/ContinuationStateService';
-import { AppLockService, APP_LOCK_EVENT_ID, LOCK_MODE_SYSTEM, LOCK_MODE_SIMULATED, LOCK_MODE_PASSWORD, AuthOutcome } from '../services/AppLockService';
-import { AppPasswordService } from '../services/AppPasswordService';
-import { ClipboardService, ClipProbeResult, CLIPBOARD_PROBE_EVENT_ID } from '../services/ClipboardService';
+import { ClipboardService, ClipProbeResult } from '../services/ClipboardService';
 import { WindowMetricsService, WindowMetrics } from '../services/WindowMetricsService';
 import { EmptyState } from '../components/EmptyState';
 import { WideNavigationRail } from '../components/WideNavigationRail';
 import { TodoDetail } from './TodoDetail';
-import { hilog } from '@kit.PerformanceAnalysisKit';
 
 /**
  * R22-FINAL 合规裁决：场景一（AI 提炼进度）实况窗推送开关，默认【关闭】。
@@ -95,8 +90,8 @@ struct Index {
   @Local palette: ThemePalette = Themes.HEARTHLY;
   @Local tone: ThemeTone = Themes.HEARTHLY.light;
   /** R29-BUGFIX：全局主题强调色——@StorageLink 驱动，切换主题即时刷新 */
-  @Local themeAccent: string = '#C4704B';
-  @Local themeAccentSoft: string = '#F5E6DC';
+  @Local themeAccent: string = '#6D28A6';
+  @Local themeAccentSoft: string = '#F1E8F8';
   @Local isDark: boolean = false;
   @Local aiText: string = '';
   @Local aiSource: string = 'rule';
@@ -106,12 +101,11 @@ struct Index {
   private aiGreeting: AIGreetingService = new AIGreetingService();
   private aiGenerating: boolean = false;
   private aiLastSignature: string = '';
-  // R19-3：摇一摇 + 偏好
+  // R19-3：提炼偏好
   // R22-FINAL 死代码清理：agentTip / agentTipSource / agentOverdue 随
   // buildAgentTipCard 链路一并删除（见 refreshData 注释）
   @Local extractPref: string = '';
   private agentPref: AgentPreferenceService = AgentPreferenceService.getInstance();
-  private lastShakeTime: number = 0;
   // ===== R20 缺口三：剪贴板智能感知 =====
   @Local clipVisible: boolean = false;
   @Local clipText: string = '';
@@ -121,32 +115,7 @@ struct Index {
   private clipboardService: ClipboardService = ClipboardService.getInstance();
   /** 本次进程内「安全控件」提示只出现一次，避免每次切前台都打扰 */
   private clipSecureShown: boolean = false;
-  // ===== R20 缺口二：应用锁拦截遮罩 =====
-  @Local lockVisible: boolean = false;
-  @Local lockMode: string = LOCK_MODE_SIMULATED;
-  @Local lockStatus: string = '';
-  @Local lockBusy: boolean = false;
-  private lockService: AppLockService = AppLockService.getInstance();
-  /** R25-D1：密码兜底——生物识别不可用/失败时的唯一活路（Asset 加密存储，Preferences 不存密码） */
-  private pwdService: AppPasswordService = AppPasswordService.getInstance();
-  @Local lockPwd: string = '';
-  @Local lockPwdError: string = '';
-  @Local hasAppPassword: boolean = false;
-  /** R26：密码防穷举——连续输错 5 次锁定 60 秒（UI 层节流，不进库不进网） */
-  @Local pwdFailCount: number = 0;
-  private pwdLockUntil: number = 0;
-  private lockSubscribed: boolean = false;
-  private clipSubscribed: boolean = false;
   private colorSubscribed: boolean = false;
-  private lockEventCallback: (data: emitter.EventData) => void = (data: emitter.EventData): void => {
-    if (this.lockService.consumePending()) {
-      this.showLockOverlay();
-    }
-  };
-  /** 前台化事件：Ability 发出后读取一次剪贴板（页面 onPageShow 在切前台时不触发） */
-  private clipEventCallback: (data: emitter.EventData) => void = (data: emitter.EventData): void => {
-    this.probeClipboard(true);
-  };
   /**
    * R22-FINAL：明暗档变化事件（系统深浅色切换 / setColorMode 强制切换）。
    * isDark/tone 是字符串色，不随 $r() 自动反转，必须重读后 applyTone，
@@ -196,12 +165,8 @@ struct Index {
       await this.agentPref.init(hostCtx);
       this.extractPref = await this.agentPref.getExtractPref();
     }
-    // R39：首装自动注入一次演示数据。触发条件严格——「从未处理过演示数据」且两表皆空；
-    // 用户清除演示数据或清空本地数据后不会再自动出现（Preferences 里的 auto_seed_done 已置 1）。
-    if (hostCtx) {
-      await DemoDataService.getInstance().seedOnFirstLaunch(hostCtx);
-    }
-    this.startShakeDetect();
+    // W5-FIX⑤（驳回·应用功能4）：上架版首启必须为干净空态，移除首装自动播种演示数据。
+    // 原 R39 的首启播种调用已停用；演示数据服务已整体删除，首启路径不自动生成记录。
     // R19：首帧先给出问候语与日期（此时统计尚未加载，摘要文案会在 refreshData 后重算）
     this.refreshGreeting();
     try {
@@ -211,14 +176,11 @@ struct Index {
     }
     await this.refreshData();
     await this.checkMorningBrief();
-    // R20：剪贴板服务与事件订阅（应用锁由 EntryAbility.onForeground 触发，页面只负责呈现遮罩）
+    // 剪贴板服务初始化（仅用户主动粘贴时读取）
     if (hostCtx) {
       await this.clipboardService.init(hostCtx);
-      await this.lockService.init(hostCtx);
     }
-    this.subscribeLockEvent();
-    // 冷启动时 Ability 的前台回调可能早于本页挂载，这里补消费一次 pending 标记
-    this.checkAppLock();
+    this.subscribeColorMode();
   }
 
   /** R25：测量窗口几何（底部安全区 / 宽度），结果驱动 Dock 与列表避让 */
@@ -253,26 +215,8 @@ struct Index {
     return Layout.LIST_BOTTOM_CLEARANCE + this.bottomInset;
   }
 
-  /** 订阅应用锁事件：切回前台时 EntryAbility 发出，页面即时弹遮罩 */
-  private subscribeLockEvent(): void {
-    if (this.lockSubscribed) {
-      return;
-    }
-    try {
-      emitter.on({ eventId: APP_LOCK_EVENT_ID }, this.lockEventCallback);
-      this.lockSubscribed = true;
-    } catch (error) {
-      console.error('subscribe lock event failed: ' + String(error));
-    }
-    if (!this.clipSubscribed) {
-      try {
-        emitter.on({ eventId: CLIPBOARD_PROBE_EVENT_ID }, this.clipEventCallback);
-        this.clipSubscribed = true;
-      } catch (error) {
-        console.error('subscribe clipboard event failed: ' + String(error));
-      }
-    }
-    // R22-FINAL：明暗档变化订阅（系统深浅色切换 / setColorMode 后刷新 tone）
+  /** R22-FINAL：订阅明暗档变化（系统深浅色切换 / setColorMode 后刷新 tone） */
+  private subscribeColorMode(): void {
     if (!this.colorSubscribed) {
       try {
         emitter.on({ eventId: COLOR_MODE_EVENT_ID }, this.colorEventCallback);
@@ -280,142 +224,6 @@ struct Index {
       } catch (error) {
         console.error('subscribe color mode event failed: ' + String(error));
       }
-    }
-  }
-
-  /** 消费一次应用锁 pending 标记（无标记则零副作用） */
-  private checkAppLock(): void {
-    if (this.lockVisible) {
-      return;
-    }
-    if (this.lockService.consumePending()) {
-      this.showLockOverlay();
-    }
-  }
-
-  /**
-   * R25-D1：显示应用锁遮罩（三分流，杜绝死锁）。
-   *
-   * 旧实现的死路：system 模式下只有「重新验证」（设备没录生物特征 → 必然再失败）
-   * 和「取消（保持锁定）」（只改一行文案，遮罩不消失、App 不退出）——两条都出不去。
-   *
-   * 现在：
-   *   有生物识别        → SYSTEM（系统弹窗，失败可切密码）
-   *   无生物识别但有密码 → PASSWORD（直接输密码）
-   *   都没有            → SIMULATED（显式标注打桩，仅 proving 时序，不冒充真识别）
-   * 三种模式**一律**保留「退出应用」，保证任何情况下都有逃生路。
-   */
-  private async showLockOverlay(): Promise<void> {
-    if (this.lockVisible) {
-      return;
-    }
-    const available: boolean = this.lockService.isBiometricAvailable();
-    this.hasAppPassword = await this.pwdService.hasPassword();
-    this.lockPwd = '';
-    this.lockPwdError = '';
-    this.lockVisible = true;
-    if (available) {
-      this.lockMode = LOCK_MODE_SYSTEM;
-      this.lockStatus = '正在请求系统指纹/面容验证…';
-      this.runSystemAuth();
-      return;
-    }
-    if (this.hasAppPassword) {
-      this.lockMode = LOCK_MODE_PASSWORD;
-      this.lockStatus = '当前设备无生物识别，请输入应用锁密码';
-      return;
-    }
-    this.lockMode = LOCK_MODE_SIMULATED;
-    this.lockStatus = '当前设备无生物识别硬件，使用模拟验证（打桩）';
-  }
-
-  /** system 模式验证失败后的备用路径：切到密码输入 */
-  private async usePasswordUnlock(): Promise<void> {
-    this.hasAppPassword = await this.pwdService.hasPassword();
-    this.lockPwd = '';
-    this.lockPwdError = '';
-    this.lockBusy = false;
-    this.lockMode = LOCK_MODE_PASSWORD;
-    this.lockStatus = this.hasAppPassword
-      ? '请输入应用锁密码'
-      : '尚未设置应用锁密码，请先退出应用，到「我的 → 应用锁密码」设置';
-  }
-
-  /** 密码解锁：Asset 里的 salt+SHA256 比对，成功才放行。R26 加防穷举节流 */
-  private async submitPassword(): Promise<void> {
-    if (this.lockBusy) {
-      return;
-    }
-    // 节流窗口内：直接拒绝，不发起任何比对（避免"锁定"仍能测时序）
-    const nowMs: number = Date.now();
-    if (nowMs < this.pwdLockUntil) {
-      const remainSec: number = Math.ceil((this.pwdLockUntil - nowMs) / 1000);
-      this.lockPwdError = '尝试次数过多，请 ' + remainSec.toString() + ' 秒后再试';
-      return;
-    }
-    if (!this.pwdService.isValidFormat(this.lockPwd)) {
-      this.lockPwdError = '密码为 4–6 位数字';
-      return;
-    }
-    this.lockBusy = true;
-    const ok: boolean = await this.pwdService.verifyPassword(this.lockPwd);
-    this.lockBusy = false;
-    if (ok) {
-      this.pwdFailCount = 0;
-      this.pwdLockUntil = 0;
-      this.lockService.markUnlocked();
-      this.lockVisible = false;
-      this.lockStatus = '';
-      this.lockPwd = '';
-      this.lockPwdError = '';
-      promptAction.showToast({ message: '密码验证通过，已解锁' });
-      return;
-    }
-    this.pwdFailCount = this.pwdFailCount + 1;
-    if (this.pwdFailCount >= 5) {
-      this.pwdFailCount = 0;
-      this.pwdLockUntil = nowMs + 60 * 1000;
-      this.lockPwd = '';
-      this.lockPwdError = '连续 5 次错误，已锁定 60 秒';
-      hilog.warn(0x0008, 'AppLock', 'password throttle engaged: lock 60s after 5 failures');
-      return;
-    }
-    this.lockPwdError = '密码不正确（' + this.pwdFailCount.toString() + '/5），请重试';
-  }
-
-  private runSystemAuth(): void {
-    if (this.lockBusy) {
-      return;
-    }
-    this.lockBusy = true;
-    this.lockService.authenticate((outcome: AuthOutcome): void => {
-      this.lockBusy = false;
-      if (outcome.ok) {
-        this.lockVisible = false;
-        this.lockStatus = '';
-      } else {
-        this.lockStatus = outcome.message + '，可改用应用锁密码或退出应用';
-      }
-    });
-  }
-
-  /** 模拟验证通过（仅无生物识别且未设密码的设备使用） */
-  private simulatedPass(): void {
-    this.lockService.markUnlocked();
-    this.lockVisible = false;
-    this.lockStatus = '';
-    promptAction.showToast({ message: '模拟验证通过，已解锁' });
-  }
-
-  /**
-   * 真逃生路：退出应用（以前叫「取消（保持锁定）」，点了没有任何效果，是死锁的根因）。
-   * 先取消系统认证，再 terminateSelf；即便 terminateSelf 失败，遮罩也已不再是唯一出口。
-   */
-  private exitApp(): void {
-    this.lockService.cancelAuth();
-    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    if (ctx) {
-      ctx.terminateSelf();
     }
   }
 
@@ -436,10 +244,6 @@ struct Index {
    *               「复制了消息？」，不谎称"检测到"。
    */
   private async probeClipboard(fromForeground: boolean = false): Promise<void> {
-    // 上锁期间不叠加剪贴板卡，避免两层遮罩互相干扰
-    if (this.lockVisible) {
-      return;
-    }
     try {
       const result: ClipProbeResult = await this.clipboardService.probe();
       if (result.found) {
@@ -542,9 +346,6 @@ struct Index {
   onPageShow(): void {
     // R19：回到首页刷新数据；问候语与 AI 文案在 refreshData 完成后一并重算
     this.refreshData();
-    // R20：切回前台的瞬间做两件事——应用锁拦截判定、剪贴板新消息探测
-    this.checkAppLock();
-    this.probeClipboard();
     // R22-FINAL：兜底重读明暗档（onConfigurationUpdate/前台广播的补充路径）
     this.refreshColorMode();
     // R25：兜底重测窗口几何（横竖屏切换 / 折叠屏展开 / 分屏调整后安全区会变）
@@ -595,27 +396,6 @@ struct Index {
     this.generateAiText();
     // R22-FINAL 死代码清理：buildAgentTipCard 已在 R21-DEDUP 摘除出渲染树，
     // 其配套 generateAgentTip 链路（每次刷新白白发一次 LLM 请求）一并删除。
-  }
-
-  /** 摇一摇：清空输入框并刷新数据（带 3 秒冷却，避免连触发） */
-  private startShakeDetect(): void {
-    try {
-      // 注意参数顺序：on(type, callback, options)，options 在最后
-      sensor.on(sensor.SensorId.ACCELEROMETER,
-        (data: sensor.AccelerometerResponse) => {
-          const mag: number = Math.sqrt(data.x * data.x + data.y * data.y + data.z * data.z);
-          const nowTs: number = Date.now();
-          if (mag > 22 && nowTs - this.lastShakeTime > 3000) {
-            this.lastShakeTime = nowTs;
-            this.injectText = '';
-            promptAction.showToast({ message: '已刷新数据' });
-            this.refreshData();
-          }
-        },
-        { interval: 200000 });
-    } catch (error) {
-      console.error('shake sensor unavailable: ' + String(error));
-    }
   }
 
   /**
@@ -813,7 +593,7 @@ struct Index {
 
       // 通过系统文件选择器真实落盘到用户 Download 目录
       const options = new picker.DocumentSaveOptions();
-      options.newFileNames = [`轻言情报_${Date.now()}.csv`];
+      options.newFileNames = [`轻言Whisper情报_${Date.now()}.csv`];
       const context = getContext(this) as common.UIAbilityContext;
       const documentPicker = new picker.DocumentViewPicker(context);
       const uris: string[] = await documentPicker.save(options);
@@ -967,27 +747,31 @@ struct Index {
       }
     }, 100);
 
+    // W5-FIX②b：导入前先记情报条数；提炼后若一条新记录都没产生，给出空态提示，
+    // 而不是提示「已导入并提炼」造成误判。
+    const beforeCount: number = await this.intelligenceDao.countAll();
     try {
       await this.notificationListener.ingestManual(text, '手动输入', 'manual');
       this.injectText = '';
       await this.refreshData();
       this.lvProgress = 100;
-      // R23-PART3：离线时服务层会静默降级到规则引擎，原来仍弹「已导入并提炼」，
-      // 用户不知道这条结果是规则产物。这里按最新一条的 process_source 如实提示。
-      const degraded: boolean = await this.isLastExtractionRuleBased();
-      if (degraded) {
-        promptAction.showToast({ message: '网络不可用，已用本地规则提炼（无 AI 摘要）' });
+      const afterCount: number = await this.intelligenceDao.countAll();
+      if (afterCount <= beforeCount) {
+        // W5-FIX②b：规则链路未提炼出有效待办/情报时，不落空记录并明确空态。
+        promptAction.showToast({ message: '未识别到可提炼的待办或情报，可换一段更完整的消息' });
       } else {
-        promptAction.showToast({ message: '已导入并提炼，可在下方列表查看' });
+        // R23-PART3：按最新一条的 process_source 如实标注规则产物。
+        // W5-FIX②a：本应用为纯单机，提示文案不得出现「网络/联网」字样。
+        const degraded: boolean = await this.isLastExtractionRuleBased();
+        if (degraded) {
+          promptAction.showToast({ message: '已按本地规则提炼' });
+        } else {
+          promptAction.showToast({ message: '已导入并提炼，可在下方列表查看' });
+        }
       }
     } catch (error) {
-      // R23-PART3：原提示一律「请检查数据库」，网络类错误会误导排查方向
-      const detail: string = String(error).toLowerCase();
-      const isNet: boolean = detail.indexOf('timeout') >= 0 || detail.indexOf('network') >= 0 ||
-        detail.indexOf('connect') >= 0 || detail.indexOf('2300') >= 0;
-      promptAction.showToast({
-        message: isNet ? '网络断开，请检查网络后重试' : '导入失败，请检查数据库'
-      });
+      // W5-FIX②a：纯单机链路，错误提示不再区分/猜测网络类原因。
+      promptAction.showToast({ message: '导入失败，请重试' });
       // ENG-005：保留底层真实错误原因，避免 JSON.stringify(Error) 输出 {}
       console.error('Inject failed: ' + String(error));
     } finally {
@@ -1018,14 +802,14 @@ struct Index {
                       item.category === IntelligenceCategory.TODO ? '待办' :
                       item.category === IntelligenceCategory.IMPORTANT ? '重要' : '其他';
       
-      const shareText = `📋 轻言\n` +
+      const shareText = `📋 轻言Whisper\n` +
                         `━━━━━━━━━━━━━\n` +
                         `分类：${category}\n` +
                         `来源：${item.appName}${item.sender ? ' - ' + item.sender : ''}\n` +
                         `时间：${time}\n` +
                         `内容：${item.summary}\n` +
                         `━━━━━━━━━━━━━\n` +
-                        `我用轻言管理群消息，不再错过重要信息！`;
+                        `我用轻言Whisper管理群消息，不再错过重要信息！`;
 
       // 复制到剪贴板
       const pasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, shareText);
@@ -1104,14 +888,9 @@ struct Index {
           .tabBar(this.dockTabItem('洞察', $r('sys.symbol.square_grid_2x2'), $r('sys.symbol.square_fill_grid_2x2'), 2))
 
           TabContent() {
-            this.buildChatTab()
-          }
-          .tabBar(this.dockTabItem('AI 助理', $r('sys.symbol.message'), $r('sys.symbol.message_fill'), 3))
-
-          TabContent() {
             this.buildProfileTab()
           }
-          .tabBar(this.dockTabItem('我的', $r('sys.symbol.person'), $r('sys.symbol.person_fill'), 4))
+          .tabBar(this.dockTabItem('我的', $r('sys.symbol.person'), $r('sys.symbol.person_fill'), 3))
         }
         // 悬浮样式的三个前置条件，缺一不生效：barOverlap / vertical / barPosition
         .barOverlap(true)
@@ -1189,11 +968,6 @@ struct Index {
       // 现在底部导航由 Tabs 的悬浮 TabBar 自己画，这层覆盖物必须整体删除——
       // 留着会变成「系统胶囊 + 自绘胶囊」两层叠在一起，而且自绘层还会抢点击。
 
-      // R20 缺口二：应用锁遮罩（最顶层，拦截一切交互）
-      if (this.lockVisible) {
-        this.buildLockOverlay()
-      }
-
       // R18-BOUNDARY-FIX-001：删除原「滚动浮现的顶部分层阴影」。
       // 该层是压在标题栏之上的一道 80vp 渐隐遮罩，滚动时会在状态栏下方形成一条
       // 可见的水平明暗边界，正是用户指出的"截断线/遮罩感"来源之一。
@@ -1241,7 +1015,7 @@ struct Index {
             ? this.clipStatus
             : (this.clipMode === 'detected'
               ? (this.clipText.length > 24 ? (this.clipText.substring(0, 24) + '…') : this.clipText)
-              : '点「粘贴」，AI 立刻提炼成待办'))
+              : '点「粘贴」，按本地规则提炼成待办'))
             .fontFamily(Typography.SANS_FAMILY)
             .fontSize(11.5)
             .fontColor($r('app.color.color_text_tertiary'))
@@ -1315,138 +1089,6 @@ struct Index {
     .hitTestBehavior(HitTestMode.Transparent)
   }
 
-  /**
-   * R20 缺口二：应用锁遮罩。
-   * system 模式：拉起 UserAuthenticationKit 系统弹窗，取消/失败则停留本遮罩；
-   * simulated 模式：无生物识别硬件的设备（本机模拟器）上的显式桩，文案里标明「模拟」，不冒充真实识别。
-   */
-  @Builder
-  buildLockOverlay() {
-    Column({ space: 14 }) {
-      Text('应用锁')
-        .fontFamily(Typography.FAMILY)
-        .fontSize(24)
-        .fontWeight(Weight.TITLE)
-        // R21-DARKMODE：锁屏遮罩为 scrim 模式（两模式下同值），按红线资源化
-        .fontColor($r('app.color.color_on_scrim'))
-      Text(this.lockMode === LOCK_MODE_PASSWORD
-        ? '请输入应用锁密码'
-        : (this.lockMode === LOCK_MODE_SYSTEM
-          ? '请验证指纹或面容以继续'
-          : '模拟验证（当前设备无生物识别硬件）'))
-        .fontFamily(Typography.SANS_FAMILY)
-        .fontSize(14)
-        .fontColor($r('app.color.color_on_scrim_dim'))
-        .textAlign(TextAlign.Center)
-      if (this.lockStatus.length > 0) {
-        Text(this.lockStatus)
-          .fontFamily(Typography.SANS_FAMILY)
-          .fontSize(12)
-          .fontColor($r('app.color.color_on_scrim_dimmer'))
-          .textAlign(TextAlign.Center)
-          .width('86%')
-      }
-
-      if (this.lockMode === LOCK_MODE_PASSWORD) {
-        TextInput({ text: this.lockPwd, placeholder: '4–6 位数字密码' })
-          .type(InputType.Password)
-          .maxLength(6)
-          .width('70%')
-          .height(46)
-          .fontSize(16)
-          .textAlign(TextAlign.Center)
-          .borderRadius(Radius.BUTTON)
-          .backgroundColor($r('app.color.color_on_scrim_btn_ghost_bg'))
-          .fontColor($r('app.color.color_on_scrim'))
-          .caretColor(Color.White)
-          .margin({ top: 8 })
-          .onChange((value: string) => {
-            this.lockPwd = value;
-            this.lockPwdError = '';
-          })
-          .onSubmit(() => {
-            this.submitPassword();
-          })
-        if (this.lockPwdError.length > 0) {
-          Text(this.lockPwdError)
-            .fontFamily(Typography.SANS_FAMILY)
-            .fontSize(12)
-            .fontColor($r('app.color.color_on_scrim_dimmer'))
-            .textAlign(TextAlign.Center)
-            .width('86%')
-        }
-        Button(this.lockBusy ? '验证中…' : '解锁')
-          .fontSize(15)
-          .fontColor($r('app.color.color_on_scrim_btn_text'))
-          .backgroundColor($r('app.color.color_on_scrim_btn_bg'))
-          .borderRadius(Radius.BUTTON)
-          .height(44)
-          .width('70%')
-          .enabled(!this.lockBusy)
-          .onClick(() => {
-            this.submitPassword();
-          })
-      } else if (this.lockMode === LOCK_MODE_SIMULATED) {
-        Button('模拟验证通过')
-          .fontSize(15)
-          .fontColor($r('app.color.color_on_scrim_btn_text'))
-          .backgroundColor($r('app.color.color_on_scrim_btn_bg'))
-          .borderRadius(Radius.BUTTON)
-          .height(44)
-          .width('70%')
-          .margin({ top: 8 })
-          .onClick(() => {
-            this.simulatedPass();
-          })
-      } else {
-        Button(this.lockBusy ? '验证中…' : '重新验证')
-          .fontSize(15)
-          .fontColor($r('app.color.color_on_scrim_btn_text'))
-          .backgroundColor($r('app.color.color_on_scrim_btn_bg'))
-          .borderRadius(Radius.BUTTON)
-          .height(44)
-          .width('70%')
-          .margin({ top: 8 })
-          .enabled(!this.lockBusy)
-          .onClick(() => {
-            this.runSystemAuth();
-          })
-        if (this.hasAppPassword) {
-          Button('使用密码解锁')
-            .fontSize(14)
-            .fontColor($r('app.color.color_on_scrim'))
-            .backgroundColor($r('app.color.color_on_scrim_btn_ghost_bg'))
-            .borderRadius(Radius.BUTTON)
-            .height(42)
-            .width('70%')
-            .onClick(() => {
-              this.usePasswordUnlock();
-            })
-        }
-      }
-
-      // 逃生路：任何模式下都必须能离开，绝不再出现「点了没反应」的假取消
-      Button('退出应用')
-        .fontSize(14)
-        .fontColor($r('app.color.color_on_scrim'))
-        .backgroundColor($r('app.color.color_on_scrim_btn_ghost_bg'))
-        .borderRadius(Radius.BUTTON)
-        .height(42)
-        .width('70%')
-        .margin({ top: 2 })
-        .onClick(() => {
-          this.exitApp();
-        })
-    }
-    .width('100%')
-    .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .alignItems(HorizontalAlign.Center)
-    .backgroundColor($r('app.color.color_scrim'))
-    // 遮罩必须吃掉下层交互，但绝不能吃掉自己的按钮：
-    // HitTestMode.Block 会阻塞子节点触摸测试（实测按钮点击无响应），故用 Default。
-    .hitTestBehavior(HitTestMode.Default)
-  }
 
   /** R23-IA「事项」主 Tab：ItemsPage 分段容器（待办|历史流水），日历为页内视图切换 */
   @Builder
@@ -1464,15 +1106,7 @@ struct Index {
       .height('100%')
   }
 
-  /** R23-IA「AI 助理」主 Tab：ChatPage RAG 直达（embedded 隐藏返回行，标题由 Index 承载） */
-  @Builder
-  buildChatTab() {
-    ChatPage({ embedded: true, themeAccent: this.tone.accent })
-      .width('100%')
-      .height('100%')
-  }
-
-  /** 我的主 Tab：ProfilePage（账号/安全/个性化/AI 引擎/关于） */
+  /** 我的主 Tab：ProfilePage（账号/安全/个性化/关于） */
   @Builder
   buildProfileTab() {
     ProfilePage()
@@ -1491,8 +1125,6 @@ struct Index {
       this.buildItemsTab()
     } else if (this.currentTab === 2) {
       this.buildInsightsTab()
-    } else if (this.currentTab === 3) {
-      this.buildChatTab()
     } else {
       this.buildProfileTab()
     }
@@ -1587,7 +1219,7 @@ struct Index {
               EmptyState({
                 icon: $r('sys.symbol.square_grid_2x2'),
                 title: '选择左侧任意条目',
-                subtitle: 'AI 提炼的时间、地点、人物与摘要会显示在这里'
+                subtitle: '选择左侧条目后，详情会显示在这里'
               })
             }
             .width('100%')
@@ -1724,7 +1356,7 @@ struct Index {
         .fontWeight(Weight.TITLE)
         .fontColor($r('app.color.color_text_primary'))
         .width('100%')
-      Text(this.aiText.length > 0 ? this.aiText : '繁乱群言，化作 AI 耳语')
+      Text(this.aiText.length > 0 ? this.aiText : '繁乱群言，化作本地低语')
         .fontFamily(Typography.SANS_FAMILY)
         .fontSize(12)
         .fontColor($r('app.color.color_text_secondary'))
@@ -1815,7 +1447,7 @@ struct Index {
       .width('100%')
       .alignItems(VerticalAlign.Center)
 
-      Text('把群里的整段消息粘进来，AI 会提炼出待办、截止时间、地点和人名。')
+      Text('把群里的整段消息粘进来，按本地规则提炼出待办、截止时间、地点和人名。')
         .fontFamily(Typography.SANS_FAMILY)
         .fontSize(12)
         .fontColor($r('app.color.color_text_tertiary'))
@@ -2222,11 +1854,6 @@ struct Index {
   buildToolRow() {
     Row({ space: 0 }) {
       this.buildToolCell('数据洞察', '30 天节奏与画像', $r('sys.symbol.square_grid_2x2'), 2)
-      Column()
-        .width(0.5)
-        .height(36)
-        .backgroundColor($r('app.color.color_card_hairline'))
-      this.buildToolCell('AI 问答', '检索消息库提问', $r('sys.symbol.message'), 3)
     }
     .width('100%')
     .backgroundColor($r('app.color.color_bg_card'))
@@ -2271,45 +1898,6 @@ struct Index {
       // R21-STEP2：洞察已是独立 Tab，不再走路由（原路由会在 Tabs 之上再压一层页面）
       // R37：已废弃由 buildToolRow 取代，此处仅清理历史遗留的重复赋值
       this.currentTab = 2;
-    })
-  }
-
-  /**
-   * R22（第五优先级）：RAG 问答入口。
-   * 与「数据洞察」同款白底入口卡，点击进入对话页（本地检索 + 大模型生成）。
-   */
-  @Builder
-  buildChatEntry() {
-    Row({ space: 12 }) {
-      Column({ space: 3 }) {
-        Text('AI 问答')
-          .fontFamily(Typography.FAMILY)
-          .fontSize(14)
-          .fontWeight(Weight.TITLE)
-          .fontColor($r('app.color.color_text_primary'))
-        Text('本地检索消息库 · 大模型生成回答')
-          .fontFamily(Typography.FAMILY)
-          .fontSize(FontSize.MICRO)
-          .fontWeight(Weight.LIGHT)
-          .fontColor($r('app.color.color_text_tertiary'))
-      }
-      .alignItems(HorizontalAlign.Start)
-      .layoutWeight(1)
-
-      Text('›')
-        .fontFamily(Typography.FAMILY)
-        .fontSize(18)
-        .fontColor(this.tone.accent)
-    }
-    .width('100%')
-    .padding({ left: 18, right: 18, top: 16, bottom: 16 })
-    .backgroundColor($r('app.color.color_bg_card'))
-    .borderRadius(Radius.CARD)
-    .shadow(ShadowToken.hearthCard)
-    .margin({ bottom: 16 })
-    .onClick(() => {
-      // R23-IA：AI 问答入口由二级路由改为「AI 助理」主 Tab 直达
-      this.currentTab = 3;
     })
   }
 
@@ -2417,7 +2005,7 @@ struct Index {
     EmptyState({
       icon: $r('sys.symbol.doc_text'),
       title: '暂无情报',
-      subtitle: '在上方粘贴一条群消息，或用系统分享发送到本应用，AI 会自动提炼其中的待办与重要信息',
+      subtitle: '在上方粘贴一条群消息，或用系统分享发送到本应用，按本地规则提炼其中的待办与重要信息',
       actionLabel: '清空输入',
       onAction: () => {
         this.injectText = '';

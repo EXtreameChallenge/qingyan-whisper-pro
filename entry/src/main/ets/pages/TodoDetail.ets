@@ -343,7 +343,7 @@ export struct TodoDetail {
     // R30：解析失败时绝不显示原始 JSON，改为兜底提示 + 本地拆解
     this.steps = this.localDecompose();
     this.stepSource = 'local-fallback';
-    this.stepError = result.error.length > 0 ? result.error : 'AI 拆解格式异常，请重试';
+    this.stepError = result.error.length > 0 ? result.error : '本地解析格式异常，请重试';
     this.decomposeState = 'done';
     hilog.error(DOMAIN, TAG, 'decompose: parse failed, using local fallback (reason=%{public}s)', this.stepError);
   }
@@ -406,7 +406,7 @@ export struct TodoDetail {
   headerCard() {
     Column({ space: 10 }) {
       Row({ space: 6 }) {
-        Text('AI 提炼')
+        Text('本地提炼')
           .fontFamily(Typography.SANS_FAMILY)
           .fontSize(10)
           .fontWeight(Weight.TITLE)
@@ -682,14 +682,14 @@ export struct TodoDetail {
   decomposeCard() {
     Column({ space: 12 }) {
       Row() {
-        Text('AI 拆解步骤')
+        Text('本地拆解步骤')
           .fontFamily(Typography.FAMILY)
           .fontSize(FontSize.CARD_TITLE)
           .fontWeight(Weight.TITLE)
           .fontColor($r('app.color.color_text_primary'))
         Blank()
         if (this.stepSource === 'api') {
-          Text('大模型生成')
+          Text('本地规则')
             .fontFamily(Typography.SANS_FAMILY)
             .fontSize(10)
             .fontColor($r('app.color.color_success'))
@@ -738,7 +738,7 @@ export struct TodoDetail {
           .borderRadius(14)
           .alignItems(VerticalAlign.Top)
         }, (n: number): string => 'sk' + n.toString())
-        Text('正在调用大模型拆解，约需 10–20 秒…')
+        Text('离线解析，瞬间完成…')
           .fontFamily(Typography.SANS_FAMILY)
           .fontSize(11)
           .fontColor($r('app.color.color_text_tertiary'))
@@ -760,7 +760,7 @@ export struct TodoDetail {
             .borderRadius(10)
         }
       } else {
-        Text('把待办拆成可执行步骤，每一步都能一键加入待办（真实调用配置的大模型接口）')
+        Text('把待办拆成可执行步骤，每一步都能一键加入待办（本地规则离线解析）')
           .fontFamily(Typography.FAMILY)
           .fontSize(12)
           .fontColor($r('app.color.color_text_secondary'))
@@ -768,7 +768,7 @@ export struct TodoDetail {
           .lineHeight(18)
       }
 
-      Button(this.decomposeState === 'loading' ? '拆解中…' : 'AI 拆解步骤')
+      Button(this.decomposeState === 'loading' ? '拆解中…' : '本地拆解步骤')
         .fontSize(14)
         .fontColor(Color.White)
         .backgroundColor(getThemeAccent())

@@ -1,16 +1,20 @@
 import { DatabaseHelper, formatDbError } from '../database/DatabaseHelper';
 import { relationalStore } from '@kit.ArkData';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { notifyDataChanged } from './DataRefreshBus';
 
 const DOMAIN = 0x0001;
 const TAG = 'DataResetService';
 
 /**
- * 清空结果：两表各自被删除的行数。
+ * 清空结果：三表各自被删除的行数。
+ * W5-FIX①：补上 chat_message（AI 助理聊天记录）删除——原实现只清情报/通知两表，
+ * 聊天记录残留导致「清除所有数据」后历史对话仍在。
  */
 export interface ClearAllResult {
   intelligenceDeleted: number;
   notificationDeleted: number;
+  chatDeleted: number;
 }
 
 /**
@@ -82,16 +86,24 @@ export class DataResetService {
       const notificationPredicates = new relationalStore.RdbPredicates('notification_item');
       const notificationDeleted = await tx.delete(notificationPredicates);
 
+      // W5-FIX①：AI 助理聊天记录（chat_message）同事务清空，避免清除后对话残留。
+      const chatPredicates = new relationalStore.RdbPredicates('chat_message');
+      const chatDeleted = await tx.delete(chatPredicates);
+
       await tx.commit();
       committed = true;
 
       const result: ClearAllResult = {
         intelligenceDeleted: intelligenceDeleted,
-        notificationDeleted: notificationDeleted
+        notificationDeleted: notificationDeleted,
+        chatDeleted: chatDeleted
       };
       hilog.info(DOMAIN, TAG,
-        'clearAllLocalData committed: intelligence=%d, notification=%d',
-        intelligenceDeleted, notificationDeleted);
+        'clearAllLocalData committed: intelligence=%d, notification=%d, chat=%d',
+        intelligenceDeleted, notificationDeleted, chatDeleted);
+      // REWORK-D：清空事务提交后广播数据变更，已挂载的洞察页 / 待办页立即重查归零，
+      // 避免同会话内统计仍停留在清空前的旧值。
+      notifyDataChanged();
       return result;
     } catch (error) {
       const detail = formatDbError(error);

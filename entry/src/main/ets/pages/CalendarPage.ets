@@ -35,7 +35,7 @@ interface AgendaRow {
 @Entry
 @ComponentV2
 export struct CalendarPage {
-  @Param themeAccent: string = '#C4704B';
+  @Param themeAccent: string = '#6D28A6';
   @Local viewMode: string = 'month'; // month | day
   @Local year: number = 2026;
   @Local month: number = 11;         // 1-12

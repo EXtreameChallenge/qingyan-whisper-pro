@@ -13,13 +13,13 @@ import { curves } from '@kit.ArkUI';
  */
 export function getThemeAccent(): string {
   const v: Object | undefined = AppStorage.get('themeAccent');
-  return typeof v === 'string' && (v as string).length > 0 ? (v as string) : '#C4704B';
+  return typeof v === 'string' && (v as string).length > 0 ? (v as string) : '#6D28A6';
 }
 
 /** R30 全局主题强调色（低饱和底） */
 export function getThemeAccentSoft(): string {
   const v: Object | undefined = AppStorage.get('themeAccentSoft');
-  return typeof v === 'string' && (v as string).length > 0 ? (v as string) : '#F5E6DC';
+  return typeof v === 'string' && (v as string).length > 0 ? (v as string) : '#F1E8F8';
 }
 
 /**
@@ -256,29 +256,29 @@ export interface ThemePalette {
 
 export class Themes {
   /**
-   * 品牌赤陶（#C4704B）。
+   * 品牌紫（#6D28A6）。
    *
    * 历史沿革：R21 曾以 Hearthly 品牌绿 #10B981 为默认，并叠加三套可选色板；
-   * R36（用户 2026-11-17 裁决）收口为**唯一**强调色——赤陶。
-   * 深色档 accent 提亮到 #E0956E，保证在深底上仍可读且不刺眼。
+   * R36 收口为唯一强调色；W6/W7（2026-12-09）品牌视觉统一为图标同源紫色系。
+   * 深色档 accent 提亮到 #C084D8，保证在深底上仍可读且不刺眼。
    */
   static readonly HEARTHLY: ThemePalette = {
     id: 'hearthly',
-    label: '赤陶',
+    label: '品牌紫',
     light: {
-      accent: '#C4704B', accentSoft: '#F5E6DC',
-      gradientTop: '#FFFDF9', gradientMid: '#FBF3EC', gradientBottom: '#FAF7F2', glow: '#C4704B'
+      accent: '#6D28A6', accentSoft: '#F1E8F8',
+      gradientTop: '#FFFFFF', gradientMid: '#F7F1FB', gradientBottom: '#F5F0FA', glow: '#6D28A6'
     },
     dark: {
-      accent: '#E0956E', accentSoft: '#2D1F18',
-      gradientTop: '#1A1410', gradientMid: '#15110D', gradientBottom: '#0E1210', glow: '#E0956E'
+      accent: '#C084D8', accentSoft: '#2A1B33',
+      gradientTop: '#1B1428', gradientMid: '#171122', gradientBottom: '#120D1B', glow: '#C084D8'
     }
   };
 
   /**
    * R36 品牌收口：主题预设只保留一种强调色。
    *
-   * 用户 2026-11-17 明确红线——「全局严禁出现系统蓝、默认绿，强调色只能是赤陶 #C4704B」。
+   * 用户 2026-11-17 明确红线——「全局严禁出现系统蓝、默认绿，强调色只能是品牌主色」。
    * 原先并存 OCEAN(#3B70F3 蓝) / SUNSET(#C75C25) / FOREST(#206E53 绿) 三个预设，
    * 只要持久化的 preset_id 停在其中之一，全 App 的 CTA、Dock 选中块、分类胶囊就会成片变蓝/变绿
    * （用户截图里的"系统蓝泛滥"就是这么来的，并非写死了 Color.Blue）。

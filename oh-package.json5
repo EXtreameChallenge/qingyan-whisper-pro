@@ -1,6 +1,6 @@
 {
   "modelVersion": "6.0.2",
-  "description": "群聊情报官 - 端侧AI通知情报提炼器",
+  "description": "本地群消息提炼与待办管理",
   "dependencies": {
   },
   "devDependencies": {

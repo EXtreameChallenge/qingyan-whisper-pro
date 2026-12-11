@@ -4,7 +4,7 @@ import { IntelligenceItem, IntelligenceCategory } from '../models/IntelligenceIt
 import { IntelligenceDao } from '../database/IntelligenceDao';
 import { ApiClientService, MessageAnalysis } from '../services/ApiClientService';
 import { SettingsService } from '../utils/SettingsService';
-import { containsAnyKeyword, classifyByRules, extractTodoDetails, extractDueTime } from './RuleClassifier';
+import { containsAnyKeyword, classifyByRules, extractTodoDetails, extractDueTime, extractPerson, extractLocation, cleanActionText } from './RuleClassifier';
 import { OnDeviceNlpService, NlpAnalysis } from '../services/OnDeviceNlpService';
 
 const DOMAIN = 0x0003;
@@ -228,6 +228,21 @@ export class AIExtractService {
     return text.substring(0, max) + '…';
   }
 
+  /** 取端侧 NLP 指定类别实体文本；实体类型做大小写无关归一化。 */
+  private firstNlpEntity(nlp: NlpAnalysis, kind: 'name' | 'location'): string {
+    if (!nlp.available) {
+      return '';
+    }
+    const targets: string[] = kind === 'name' ? ['name', 'person'] : ['location', 'place'];
+    for (const entity of nlp.entities) {
+      const typeText: string = entity.type.toLowerCase();
+      if (targets.indexOf(typeText) >= 0) {
+        return entity.text;
+      }
+    }
+    return '';
+  }
+
   /**
    * 标题清洗 + 防搬运。返回空串 = 这条没有可用的提炼标题，调用方应降级。
    *
@@ -350,7 +365,7 @@ export class AIExtractService {
           const todoDetails = extractTodoDetails(notification.content, notification.timestamp);
           // R25：规则抽出来的"动作"如果仍是整段原文（原文很短时可能出现），
           // 压缩到 18 字以内，避免列表里出现一条与原文等长的"标题"。
-          intelligence.actionItem = this.clampText(todoDetails.actionItem.trim(), 18);
+          intelligence.actionItem = this.clampText(cleanActionText(todoDetails.actionItem), 18);
           // 增强层：规则解析不出截止时间时，用端侧识别的 DATETIME 实体再跑一次规则解析。
           // 主链路结果非空时完全不介入，故不影响已通过的 41/41 与 130 条回归。
           let dueTime = todoDetails.dueTime;
@@ -369,6 +384,12 @@ export class AIExtractService {
             }
           }
           intelligence.dueTime = dueTime;
+          // W5-FIX②b：归类为待办却抽不出有效行动项时，不落一条空待办记录。
+          // 避免「导入后待办列表出现无标题空卡片」的驳回问题。
+          if (intelligence.actionItem.length === 0) {
+            hilog.info(DOMAIN, TAG, 'TODO dropped: empty actionItem after extraction');
+            continue;
+          }
         } else {
           intelligence.actionItem = '';
           intelligence.dueTime = '';
@@ -377,10 +398,21 @@ export class AIExtractService {
         intelligence.confidence = 0.6;
         // 规则引擎产物（含直接规则、白名单提权、API 降级回退）统一标记来源
         intelligence.processSource = PROCESS_SOURCE_RULE;
-        // R25：规则路径没有模型可用，人物取消息发送者（事实来源，不是猜测）；
-        // 地点保持空——规则引擎不做地点抽取，宁可空着也不臆造。
-        intelligence.person = notification.sender ?? '';
-        intelligence.location = '';
+        // REWORK-D：人物先取端侧 NLP 人名实体，再走规则称谓提取，最后回退发送者；
+        // 地点先取 NLP 地点实体，再走规则场所词提取，抽不到留空，不臆造。
+        let person: string = this.firstNlpEntity(nlp, 'name');
+        if (person.length === 0) {
+          person = extractPerson(notification.content);
+        }
+        if (person.length === 0) {
+          person = notification.sender ?? '';
+        }
+        intelligence.person = person;
+        let location: string = this.firstNlpEntity(nlp, 'location');
+        if (location.length === 0) {
+          location = extractLocation(notification.content);
+        }
+        intelligence.location = location;
         intelligence.timestamp = Date.now();
         intelligence.isRead = false;
         intelligence.isCompleted = false;

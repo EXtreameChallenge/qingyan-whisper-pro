@@ -231,7 +231,7 @@ export struct HistoryComponent {
           EmptyState({
             icon: $r('sys.symbol.doc_text'),
             title: '暂无历史情报',
-            subtitle: '今天还没有提炼记录。在首页粘贴或分享一条群消息，AI 提炼结果会出现在这里'
+            subtitle: '今天还没有提炼记录。在首页粘贴或分享一条群消息，本地提炼结果会显示在这里'
           })
         }
       } else {

@@ -1,7 +1,7 @@
 import { pasteboard } from '@kit.BasicServicesKit';
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
-import { BusinessError, emitter } from '@kit.BasicServicesKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 
 const DOMAIN = 0x0000;
@@ -9,9 +9,6 @@ const TAG = 'ClipboardService';
 const STORE_STATE: string = 'clipboard_state';
 const KEY_LAST_FP: string = 'last_fp';
 const KEY_SNOOZE_UNTIL: string = 'snooze_until';
-
-/** 前台化探针事件：Ability.onForeground 发出，页面据此读取剪贴板 */
-export const CLIPBOARD_PROBE_EVENT_ID: number = 4202;
 
 /** 触发提炼的最小长度：任务书执行口径「必须大于 15 个字符」→ 长度 ≤15 一律不弹 */
 export const CLIP_MIN_LENGTH: number = 15;
@@ -68,19 +65,6 @@ export class ClipboardService {
       hilog.info(DOMAIN, TAG, 'Clipboard service ready, lastFp=%{public}s', this.lastFp);
     } catch (error) {
       hilog.error(DOMAIN, TAG, 'init failed: %{public}s', String(error));
-    }
-  }
-
-  /**
-   * 前台化探针：通知已挂载的首页去读一次剪贴板。
-   * 实测依据：切回前台只触发 UIAbility.onForeground，**不重放页面 onPageShow**，
-   * 因此不能把探测挂在 onPageShow 上，否则「复制后切回 App」永远不生效。
-   */
-  requestProbe(): void {
-    try {
-      emitter.emit({ eventId: CLIPBOARD_PROBE_EVENT_ID });
-    } catch (error) {
-      hilog.error(DOMAIN, TAG, 'emit probe event failed: %{public}s', String(error));
     }
   }
 

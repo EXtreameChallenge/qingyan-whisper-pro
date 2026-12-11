@@ -2,15 +2,11 @@
   "src": [
     "pages/OnboardingPage",
     "pages/Index",
-    "pages/Settings",
     "pages/TodoPage",
-    "pages/LoginPage",
     "pages/PrivacyCenter",
     "pages/InsightDetail",
     "pages/TodoDetail",
     "pages/CalendarPage",
-    "pages/ChatPage",
-    "pages/DevOptionsPage",
-    "pages/AppLockPassword"
+    "pages/PrivacyPolicyPage"
   ]
 }

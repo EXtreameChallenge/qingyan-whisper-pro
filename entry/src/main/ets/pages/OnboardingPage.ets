@@ -1,5 +1,7 @@
 import { SettingsService } from '../utils/SettingsService';
-import { router } from '@kit.ArkUI';
+import { PrivacyConsentService } from '../utils/PrivacyConsent';
+import { router, promptAction } from '@kit.ArkUI';
+import { common } from '@kit.AbilityKit';
 import { getThemeAccent } from '../constants/DesignTokens';
 
 @Entry
@@ -8,25 +10,21 @@ struct OnboardingPage {
   @Local currentPage: number = 0;
   @Local privacyAgreed: boolean = false;
   private settingsService: SettingsService = SettingsService.getInstance();
+  private consentService: PrivacyConsentService = PrivacyConsentService.getInstance();
   private swiperController: SwiperController = new SwiperController();
+
+  async aboutToAppear(): Promise<void> {
+    // TASK-APPREVIEW-FIX-20261209-W2：回读已持久化的同意状态（含同意时间与政策版本）
+    const hostCtx = this.getUIContext().getHostContext();
+    if (hostCtx) {
+      await this.consentService.init(hostCtx);
+    }
+    this.privacyAgreed = await this.consentService.isConsented();
+  }
 
   build() {
     Column({ space: 0 }) {
-      // 跳过按钮
-      Row() {
-        Blank()
-        Text('跳过')
-          .fontSize(14)
-          .fontColor($r('app.color.color_text_secondary'))
-          .padding(12)
-          .onClick(() => {
-            this.finishOnboarding();
-          })
-      }
-      .width('100%')
-      .padding({ top: 48, right: 16 })
-
-      // 引导内容
+      // 引导内容（手势滑动翻页；底部为明示同意区）
       Swiper(this.swiperController) {
         this.buildPage1()
         this.buildPage2()
@@ -40,7 +38,7 @@ struct OnboardingPage {
         this.currentPage = index;
       })
 
-      // 隐私政策同意 + 底部按钮
+      // 隐私政策明示同意区：勾选框（默认未勾）+ 明确的「拒绝」「同意并继续」双按钮
       Column({ space: 16 }) {
         Row({ space: 8 }) {
           Checkbox({ name: 'privacyPolicy', group: 'privacyPolicy' })
@@ -49,32 +47,53 @@ struct OnboardingPage {
             .onChange((value: boolean) => {
               this.privacyAgreed = value;
             })
-          Text('我已阅读并同意《隐私政策》，知晓通知内容仅在本机处理')
-            .fontSize(12)
-            .fontColor($r('app.color.color_text_secondary'))
-            .layoutWeight(1)
+          Column({ space: 2 }) {
+            Text('我已阅读并同意《隐私政策》，知晓通知内容仅在本机处理')
+              .fontSize(12)
+              .fontColor($r('app.color.color_text_secondary'))
+            Text('查看《隐私政策》全文')
+              .fontSize(12)
+              .fontColor(getThemeAccent())
+              .onClick(() => {
+                router.pushUrl({ url: 'pages/PrivacyPolicyPage' });
+              })
+          }
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
         }
         .width('100%')
         .alignItems(VerticalAlign.Center)
 
-        Button(this.currentPage === 2 ? '开始使用' : '下一步')
-          .width('100%')
-          .height(48)
-          .backgroundColor(getThemeAccent())
-          .borderRadius(24)
-          .fontSize(16)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(Color.White)
-          .enabled(this.currentPage < 2 || this.privacyAgreed)
-          .opacity(this.currentPage < 2 || this.privacyAgreed ? 1 : 0.5)
-          .onClick(() => {
-            if (this.currentPage < 2) {
-              this.swiperController.finishAnimation();
-              this.currentPage++;
-            } else if (this.privacyAgreed) {
+        Row({ space: 12 }) {
+          // 拒绝：不记录同意结论，弹出确认后退出应用
+          Button('拒绝')
+            .layoutWeight(1)
+            .height(48)
+            .backgroundColor($r('app.color.color_surface_glass'))
+            .fontColor($r('app.color.color_text_primary'))
+            .borderRadius(24)
+            .fontSize(16)
+            .fontWeight(FontWeight.Medium)
+            .onClick(() => {
+              this.confirmReject();
+            })
+
+          // 同意并继续：未勾选禁用，不得用「下一步/开始使用」语义代替明示同意
+          Button('同意并继续')
+            .layoutWeight(1)
+            .height(48)
+            .backgroundColor(getThemeAccent())
+            .borderRadius(24)
+            .fontSize(16)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Color.White)
+            .enabled(this.privacyAgreed)
+            .opacity(this.privacyAgreed ? 1 : 0.5)
+            .onClick(() => {
               this.finishOnboarding();
-            }
-          })
+            })
+        }
+        .width('100%')
       }
       .width('100%')
       .padding(24)
@@ -82,6 +101,32 @@ struct OnboardingPage {
     .width('100%')
     .height('100%')
     .backgroundColor($r('app.color.color_bg_page'))
+  }
+
+  /** 拒绝二次确认：退出应用或返回继续查看；拒绝不写入同意记录 */
+  private confirmReject(): void {
+    this.getUIContext().showAlertDialog({
+      title: '隐私政策未同意',
+      message: '您拒绝《隐私政策》后将无法使用本应用。是否退出应用？',
+      primaryButton: {
+        value: '继续查看',
+        action: () => {
+          // 留在引导页，不记录任何同意结论
+        }
+      },
+      secondaryButton: {
+        value: '退出应用',
+        fontColor: $r('app.color.color_danger'),
+        action: () => {
+          this.exitApp();
+        }
+      }
+    });
+  }
+
+  private exitApp(): void {
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    ctx.terminateSelf();
   }
 
   @Builder
@@ -122,7 +167,7 @@ struct OnboardingPage {
           .fontSize(24)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.color_text_primary'))
-        Text('从微信、QQ 复制一段群消息粘贴进来\n或用系统分享发送到本应用，AI 自动提炼重点')
+        Text('从微信、QQ 复制一段群消息粘贴进来\n或用系统分享发送到本应用，本地规则提炼重点')
           .fontSize(14)
           .fontColor($r('app.color.color_text_secondary'))
           .textAlign(TextAlign.Center)
@@ -139,7 +184,7 @@ struct OnboardingPage {
     Column({ space: 24 }) {
       this.onboardIcon($r('sys.symbol.checkmark_circle_fill'))
       Column({ space: 12 }) {
-        Text('智能分类与待办提取')
+        Text('本地分类与待办提取')
           .fontSize(24)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.color_text_primary'))
@@ -164,7 +209,7 @@ struct OnboardingPage {
           .fontSize(24)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.color_text_primary'))
-        Text('所有通知数据仅存储在你的设备上\n可自由配置AI服务，数据不上传服务器')
+        Text('所有通知数据仅存储在你的设备上\n全部数据仅存本机，不上传服务器')
           .fontSize(14)
           .fontColor($r('app.color.color_text_secondary'))
           .textAlign(TextAlign.Center)
@@ -176,7 +221,17 @@ struct OnboardingPage {
     .padding(32)
   }
 
+  /**
+   * TASK-APPREVIEW-FIX-20261209-W2：完成引导。
+   * 未明示同意不得进入首页；同意时间与政策版本号随同意结论一并落盘，
+   * 再写入已启动标记并跳转首页。
+   */
   async finishOnboarding(): Promise<void> {
+    if (!this.privacyAgreed) {
+      promptAction.showToast({ message: '请先阅读并同意《隐私政策》' });
+      return;
+    }
+    await this.consentService.saveConsent();
     await this.settingsService.setLaunched();
     router.replaceUrl({ url: 'pages/Index' });
   }

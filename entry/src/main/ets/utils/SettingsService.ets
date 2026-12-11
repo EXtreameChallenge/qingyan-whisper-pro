@@ -109,28 +109,19 @@ export class SettingsService {
     return config;
   }
 
+  /**
+   * W3（TASK-APPREVIEW-FIX-20261209-W3）：上架简化版已整体剥离第三方大模型联网能力。
+   * 配置恒为关闭、端点与模型字段留空；包内不再携带任何第三方大模型默认端点字符串。
+   * 保留接口形状以兼容既有调用面，调用方按未配置走本地规则兜底。
+   */
   async getApiConfig(): Promise<ApiConfig> {
-    if (!this.pref) {
-      const defaultConfig: ApiConfig = {
-        enabled: false,
-        baseUrl: 'https://api.openai.com/v1',
-        apiKey: '',
-        model: 'gpt-3.5-turbo'
-      };
-      return defaultConfig;
-    }
-    const enabled = await this.pref.get('api_enabled', false) as boolean;
-    const baseUrl = await this.pref.get('api_base_url', 'https://api.openai.com/v1') as string;
-    const apiKey = await this.pref.get('api_key', '') as string;
-    const model = await this.pref.get('api_model', 'gpt-3.5-turbo') as string;
-
-    const config: ApiConfig = {
-      enabled: enabled,
-      baseUrl: baseUrl,
-      apiKey: apiKey,
-      model: model
+    const emptyConfig: ApiConfig = {
+      enabled: false,
+      baseUrl: '',
+      apiKey: '',
+      model: ''
     };
-    return config;
+    return emptyConfig;
   }
 
   async setApiConfig(config: ApiConfig): Promise<void> {

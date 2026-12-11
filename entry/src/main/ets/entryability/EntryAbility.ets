@@ -10,10 +10,9 @@ import { CrashLogger } from '../utils/CrashLogger';
 import { ContinuationStateService } from '../services/ContinuationStateService';
 import { OnDeviceNlpService } from '../services/OnDeviceNlpService';
 import { NotificationListenerService } from '../services/NotificationListenerService';
-import { AppLockService, AppLockDecision } from '../services/AppLockService';
-import { ClipboardService } from '../services/ClipboardService';
 import { LiveViewService } from '../services/LiveViewService';
 import { notifyColorModeChanged } from '../services/ThemeService';
+import { PrivacyConsentService } from '../utils/PrivacyConsent';
 
 /**
  * ENG-006：初始化结果聚合。onWindowStageCreate 据此判断"首启状态是否可信"，
@@ -154,7 +153,7 @@ export default class EntryAbility extends UIAbility {
       const params = want.parameters;
       const value = params ? params['targetPage'] : undefined;
       if (typeof value === 'string') {
-        if (value === 'pages/TodoPage' || value === 'pages/Index' || value === 'pages/Settings') {
+        if (value === 'pages/TodoPage' || value === 'pages/Index') {
           return value;
         }
       }
@@ -236,11 +235,19 @@ export default class EntryAbility extends UIAbility {
       hilog.error(DOMAIN, TAG, 'Settings init failed: %{public}s', String(error));
     }
 
+    // 3.5) W5 接线：隐私同意状态服务初始化（独立 preferences 文件）。
+    // 失败不阻塞启动；isConsented 读取失败时保守返回 false，按未同意处理。
+    try {
+      await PrivacyConsentService.getInstance().init(this.context);
+      hilog.info(DOMAIN, TAG, 'PrivacyConsent service init success');
+    } catch (error) {
+      hilog.error(DOMAIN, TAG, 'PrivacyConsent init failed: %{public}s', String(error));
+    }
+
     // 4) AI 服务初始化已移至首屏加载之后后台执行（见 onWindowStageCreate）。
 
-    // 通知订阅由 NotificationSubscriberExtAbility 承接（见 module.json5 的 extensionAbilities）。
-    // 授权入口 openSubscriptionSettingsWithResult 在首页「去开启」按钮中由用户主动触发。
-    hilog.info(DOMAIN, TAG, 'Notification subscription provided by NotificationSubscriberExtAbility');
+    // 通知监听由 NotificationListenerService 承接（授权入口在首页「去开启」按钮中由用户主动触发）。
+    hilog.info(DOMAIN, TAG, 'Notification listener active');
     return result;
   }
 
@@ -307,22 +314,32 @@ export default class EntryAbility extends UIAbility {
     // C18：首屏渲染前应用主题，避免闪白/闪黑
     await this.applyTheme();
     let page: string;
+    // W5 接线：隐私同意闸门。未明示同意（含升级后补同意场景）一律先进引导页，不进首页。
+    let consentBlocked: boolean = false;
 
     if (!initResult.settingsInitialized) {
-      // 关键：Preferences 初始化失败绝不能被误判为"首次启动"。
-      // 显式记录并直接进入首页（带安全默认值），而不是错误展示引导页。
+      // Preferences 初始化失败按「未同意」fail-closed 处理：不静默放行首页，
+      // 强制进入同意流程；下方 consentBlocked 闸门保持引导页并清空卡片目标页。
       hilog.error(DOMAIN, TAG,
-        'Settings not initialized (preferences init failed). Routing to Index to avoid false onboarding.');
-      page = 'pages/Index';
+        'Settings not initialized (preferences init failed). Fail-closed: routing to OnboardingPage.');
+      consentBlocked = true;
+      page = 'pages/OnboardingPage';
     } else {
       const isFirstLaunch = await settings.isFirstLaunch();
-      page = isFirstLaunch ? 'pages/OnboardingPage' : 'pages/Index';
-      hilog.info(DOMAIN, TAG, 'Routing by persisted state: isFirstLaunch=%{public}s -> %{public}s',
-        isFirstLaunch.toString(), page);
+      const consented: boolean = await PrivacyConsentService.getInstance().isConsented();
+      consentBlocked = !consented;
+      page = (!consented || isFirstLaunch) ? 'pages/OnboardingPage' : 'pages/Index';
+      hilog.info(DOMAIN, TAG, 'Routing by persisted state: isFirstLaunch=%{public}s consented=%{public}s -> %{public}s',
+        isFirstLaunch.toString(), consented.toString(), page);
     }
 
-    // 卡片点击 / 接续恢复指定的目标页优先于默认首页
-    if (this.pendingTargetPage.length > 0) {
+    // 未同意隐私政策：强制引导页，卡片/接续目标页不得绕过该闸门（同意前不得采集）。
+    if (consentBlocked) {
+      page = 'pages/OnboardingPage';
+      this.pendingTargetPage = '';
+      hilog.warn(DOMAIN, TAG, 'Privacy consent not granted, routing to OnboardingPage (target page bypass blocked)');
+    } else if (this.pendingTargetPage.length > 0) {
+      // 卡片点击 / 接续恢复指定的目标页优先于默认首页
       page = this.pendingTargetPage;
       this.pendingTargetPage = '';
       hilog.info(DOMAIN, TAG, 'Loading continuation/card target page: %{public}s', page);
@@ -384,13 +401,8 @@ export default class EntryAbility extends UIAbility {
 
   onForeground(): void {
     hilog.info(DOMAIN, TAG, 'Ability onForeground');
-    // R20 缺口二：每次切回前台都做一次应用锁裁决（开关关闭时零副作用）。
-    // 判定结果通过 AppLockService 的 pending 标记 + emitter 事件双通道送达 UI 层，
-    // 由 Index 页弹出系统级生物识别遮罩；本处不阻塞生命周期回调。
-    this.evaluateAppLock();
-    // R20 缺口三：切回前台时通知首页读取一次剪贴板。
-    // 实测：返回前台只走 onForeground，页面 onPageShow 不会重放，故必须由 Ability 触发。
-    ClipboardService.getInstance().requestProbe();
+    // W5-FIX④：移除切回前台时的自动剪贴板探测（静默读取）。
+    // 剪贴板内容仅在用户主动点按官方 PasteButton 安全控件后一次性读取。
     // R22-FINAL：切回前台补一次明暗档广播。系统深浅色在后台切换时，
     // 页面的 isDark/tone（字符串色，不随 $r() 自动反转）会停留在旧档，
     // 造成「浅底浅字」；onConfigurationUpdate 已覆盖前台切换，这里是后台切换兜底。
@@ -406,24 +418,6 @@ export default class EntryAbility extends UIAbility {
     hilog.info(DOMAIN, TAG, 'onConfigurationUpdate: colorMode=%{public}s',
       newConfig.colorMode === undefined ? 'unchanged' : newConfig.colorMode.toString());
     notifyColorModeChanged();
-  }
-
-  /**
-   * R20：应用锁前台拦截。
-   * 先确保偏好已加载（首次前台可能早于页面初始化），再请求裁决；
-   * 任何异常都只记录日志，绝不让应用锁逻辑阻塞或拖垮启动。
-   */
-  private evaluateAppLock(): void {
-    const lockService: AppLockService = AppLockService.getInstance();
-    lockService.init(this.context)
-      .then((): void => {
-        const decision: AppLockDecision = lockService.requestLockOnForeground();
-        hilog.info(DOMAIN, TAG, 'AppLock decision: required=%{public}s mode=%{public}s reason=%{public}s',
-          decision.required.toString(), decision.mode, decision.reason);
-      })
-      .catch((error: Error): void => {
-        hilog.error(DOMAIN, TAG, 'AppLock evaluation fatal (non-blocking): %{public}s', error.message);
-      });
   }
 
   onBackground(): void {

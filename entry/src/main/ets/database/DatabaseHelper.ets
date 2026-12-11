@@ -5,7 +5,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 const DOMAIN = 0x0001;
 const TAG = 'DatabaseHelper';
 const DB_NAME = 'notification_intelligence.db';
-// R39：8 → 9，新增 intelligence_item.is_demo（演示数据标记，见 DemoDataService）
+// R39：8 → 9，新增 intelligence_item.is_demo（演示数据标记列）
 const DB_VERSION = 9;
 
 /**
@@ -50,7 +50,7 @@ const REQUIRED_COLUMNS: ColumnSpec[] = [
   { table: 'intelligence_item', column: 'sender', definition: "TEXT DEFAULT ''" },
   { table: 'intelligence_item', column: 'group_name', definition: "TEXT DEFAULT ''" },
   { table: 'intelligence_item', column: 'priority', definition: 'INTEGER DEFAULT 0' },
-  // R39：演示数据标记。1 = 由 DemoDataService 注入的答辩演示数据，可一键清除；
+  // R39：演示数据标记。1 = 演示数据标记位，可一键清除；
   // 真实链路写入一律为 0（DAO 不写该列，走列默认值），因此清除演示数据永远不会
   // 误删用户真实情报。老库由 upgradeIfNeeded 逐列 ALTER 补齐（幂等）。
   { table: 'intelligence_item', column: 'is_demo', definition: 'INTEGER DEFAULT 0' },
@@ -222,9 +222,8 @@ export class DatabaseHelper {
    * 现在的规则：
    * 1) 每次初始化都用 PRAGMA table_info 逐列核对 REQUIRED_COLUMNS；
    * 2) 只 ALTER 真正缺失的列，已存在则跳过 —— 重复执行不会重复加列；
-   * 3) 并发：同一进程由 initPromise 串行化；主应用与
-   *    NotificationSubscriberExtAbility 属于不同进程，SQLite 对同一 DB 的
-   *    DDL 由文件锁串行化，若另一进程刚好补上同一列，本进程会收到
+   * 3) 并发：同一进程由 initPromise 串行化；SQLite 对同一 DB 的
+   *    DDL 由文件锁串行化，若另一路径刚好补上同一列，本进程会收到
    *    duplicate column，此处复查列存在性后按成功处理；
    * 4) 全部列复核通过后才写 user_version，迁移失败绝不推进版本号；
    * 5) 只做 CREATE IF NOT EXISTS / ALTER ADD COLUMN / PRAGMA，

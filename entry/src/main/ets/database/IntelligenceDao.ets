@@ -410,6 +410,24 @@ export class IntelligenceDao {
     }
   }
 
+  /** 情报总行数（导入前后对比用；0 = 库内无业务记录）。查询失败按 0 处理并记日志。 */
+  async countAll(): Promise<number> {
+    try {
+      const store = this.db.getStore();
+      const result = await store.querySql('SELECT COUNT(*) AS c FROM intelligence_item');
+      let count: number = 0;
+      if (result.goToNextRow()) {
+        count = result.getLong(0);
+      }
+      result.close();
+      return count;
+    } catch (error) {
+      const detail = formatDbError(error);
+      hilog.error(DOMAIN, TAG, 'countAll failed: %{public}s', detail);
+      return 0;
+    }
+  }
+
   /** 最新一条情报（按 timestamp 降序取 1 条），无数据返回 null。 */
   async getNewest(): Promise<IntelligenceItem | null> {
     try {

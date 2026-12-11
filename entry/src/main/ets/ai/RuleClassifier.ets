@@ -424,8 +424,8 @@ export function extractActionItem(content: string): string {
   text = text.replace(/^\s*(在|于|要|需要|记得)\s*/, '');
   text = text.trim();
 
-  // 去掉多余的标点
-  text = text.replace(/^[：:，,。.\s]+/, '').trim();
+  // 去掉多余的标点（含时间短语被删除后残留的连续逗号）
+  text = cleanActionText(text);
 
   // 截断到 50 字
   if (text.length > 50) {
@@ -433,6 +433,44 @@ export function extractActionItem(content: string): string {
   }
 
   return text;
+}
+
+/**
+ * 行动项文本清洗：去掉地点短语、合并重复标点、去首尾标点。
+ * 修复「明天上午10点前」被删除后残留的「，，」双逗号问题。
+ */
+export function cleanActionText(text: string): string {
+  let t = (text ?? '').trim();
+  // 去掉「地点X / 在X会议室 / 教学楼B302」等地点短语
+  t = t.replace(/地点(在)?[一-龥A-Za-z0-9]+(会议室|教室|办公室|楼)?/g, '');
+  t = t.replace(/在[一-龥A-Za-z0-9]{2,12}(会议室|教室|办公室|教学楼[A-Z]?\d{0,3})/g, '');
+  // 合并连续重复的中文/英文标点为单个中文逗号
+  t = t.replace(/[，,、；;]+/g, '，');
+  t = t.replace(/^[：:，,。、；;\s]+/, '').trim();
+  t = t.replace(/[，,、；;。.：:]+$/, '').trim();
+  return t;
+}
+
+/**
+ * 提取人物称呼：匹配「姓氏/名字 + 职务称谓」，如 李老师、王经理、张主任。
+ * 抽不到返回空字符串，不臆造。
+ */
+export function extractPerson(content: string): string {
+  const match = (content ?? '').match(/[一-龥]{1,2}(老师|经理|主任|部长|科长|组长|工|哥|姐)/);
+  return match ? match[0] : '';
+}
+
+/**
+ * 提取地点：优先「地点X」表述，其次会议室/教室/办公室/教学楼号等固定场所词。
+ * 抽不到返回空字符串，不臆造。
+ */
+export function extractLocation(content: string): string {
+  const withPrefix = (content ?? '').match(/地点(在)?(.+?)([，。；]|$)/);
+  if (withPrefix) {
+    return withPrefix[2].trim();
+  }
+  const place = (content ?? '').match(/(教学楼[A-Z]\d{3}|[一-龥]{2,8}(会议室|教室|办公室))/);
+  return place ? place[1] : '';
 }
 
 /**
@@ -461,11 +499,13 @@ function parseHourNumber(numStr: string): number {
  * 时间表达不明确时返回空字符串，不猜测。
  */
 export function extractDueTime(content: string, baseTimestamp: number): string {
-  const base = new Date(baseTimestamp);
+  // 基准时间非有限值时兜底当前时刻，避免基准日被解析成 1970/无效日期导致相对日期整体漂移
+  const safeBase = Number.isFinite(baseTimestamp) ? baseTimestamp : Date.now();
+  const base = new Date(safeBase);
 
   // ---- 特殊情况：半小时后 ----
   if (content.includes('半小时后')) {
-    const target = new Date(baseTimestamp + 30 * 60 * 1000);
+    const target = new Date(safeBase + 30 * 60 * 1000);
     return formatLocalISO(target);
   }
 

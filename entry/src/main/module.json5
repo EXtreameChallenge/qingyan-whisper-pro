@@ -10,13 +10,6 @@
         // 生效范围见官方约束：仅 Navigation/NavDestination 标题栏与 barPosition=End 的底部悬浮 TabBar。
         "name": "ohos.arkui.UIMaterial.state",
         "value": "enable"
-      },
-      {
-        // R20 缺口一：华为账号登录所需 client_id（AGC 应用 App ID）。
-        // 当前为任务书指定的测试占位值；真实登录需替换为 AGC 创建应用后下发的 client_id，
-        // 并在 AGC 配置签名证书 SHA256 指纹，否则授权会返回错误码。
-        "name": "client_id",
-        "value": "123456789"
       }
     ],
     "description": "$string:module_desc",
@@ -37,6 +30,7 @@
         "label": "$string:EntryAbility_label",
         "startWindowIcon": "$media:app_icon",
         "startWindowBackground": "$color:start_window_background",
+        "startWindow": "$profile:start_window",
         "exported": true,
         // TASK-COMP-TECH-ENHANCE-001：跨端迁移（应用接续）
         "continuable": true,
@@ -92,35 +86,10 @@
     ],
     "requestPermissions": [
       // [STORE-RELEASE v1.11.3] 上架版为纯单机应用：移除 INTERNET 权限，运行期不发起任何联网请求。
-      {
-        "name": "ohos.permission.ACCELEROMETER",
-        "reason": "$string:permission_vibrate_reason",
-        "usedScene": {
-          "abilities": ["EntryAbility"],
-          "when": "inuse"
-        }
-      },
+      // [W5-round3] 减法拆除：加速度计（摇一摇）与生物识别（应用锁）功能整体下线，对应权限一并移除。
       {
         "name": "ohos.permission.VIBRATE",
         "reason": "$string:permission_vibrate_reason",
-        "usedScene": {
-          "abilities": ["EntryAbility"],
-          "when": "inuse"
-        }
-      },
-      {
-        "name": "ohos.permission.KEEP_BACKGROUND_RUNNING",
-        "reason": "$string:permission_background_reason",
-        "usedScene": {
-          "abilities": ["EntryAbility"],
-          "when": "always"
-        }
-      },
-      {
-        // R20 缺口二：应用锁调用 UserAuthenticationKit 发起指纹/面容验证。
-        // 该权限为 normal 级 + system_grant，三方应用可直接声明，安装即生效，无用户弹窗。
-        "name": "ohos.permission.ACCESS_BIOMETRIC",
-        "reason": "$string:permission_biometric_reason",
         "usedScene": {
           "abilities": ["EntryAbility"],
           "when": "inuse"

@@ -3,6 +3,7 @@ import { NotificationItem } from '../models/NotificationItem';
 import { NotificationDao } from '../database/NotificationDao';
 import { AIExtractService } from '../ai/AIExtractService';
 import { DatabaseHelper, formatDbError } from '../database/DatabaseHelper';
+import { notifyDataChanged } from './DataRefreshBus';
 import { common } from '@kit.AbilityKit';
 
 const DOMAIN = 0x0002;
@@ -112,6 +113,9 @@ export class NotificationListenerService {
         const batch = this.pendingQueue.splice(0, 10);
         await this.aiExtractService.processNotifications(batch);
       }
+      // REWORK-D：提炼入库完成后广播数据变更，已挂载的事项页 / 洞察页立即重查，
+      // 避免「首页计数已更新，事项页仍为空态」的口径不一致。
+      notifyDataChanged();
     } catch (error) {
       // ENG-005：AI 提炼（含 intelligence_item 写入）失败不再被吞掉，
       // 否则上层会误报「已入库并提炼」

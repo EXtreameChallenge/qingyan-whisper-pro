@@ -2,7 +2,7 @@
   "string": [
     {
       "name": "app_name",
-      "value": "轻言"
+      "value": "轻言Whisper"
     },
     {
       "name": "module_desc",
@@ -14,27 +14,11 @@
     },
     {
       "name": "EntryAbility_label",
-      "value": "轻言"
-    },
-    {
-      "name": "permission_notification_reason",
-      "value": "需要监听通知权限来提炼群聊中的重要信息"
-    },
-    {
-      "name": "permission_internet_reason",
-      "value": "需要网络权限来调用AI API提炼消息"
+      "value": "轻言Whisper"
     },
     {
       "name": "permission_vibrate_reason",
       "value": "用于触觉反馈，如完成、删除等操作的短振提示"
-    },
-    {
-      "name": "permission_background_reason",
-      "value": "需要后台持续运行来实时监听通知"
-    },
-    {
-      "name": "permission_biometric_reason",
-      "value": "用于应用锁指纹/面容解锁，仅在本机使用"
     }
   ]
 }

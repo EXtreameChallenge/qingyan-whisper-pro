@@ -79,12 +79,12 @@ export const LV_TASK_ID_KEY: string = 'taskId';
 // 【Mock UI 模板 · 色值与排版标注】（与 Hearthly 设计令牌同源；
 //  真机上胶囊/卡片由系统渲染，以下为数据模板 + 应用内 Mock 预览共用的品牌色）
 // ————————————————————————————————————————————————————————————————
-/** 品牌赤陶橘（主操作/进度填充/胶囊底）＝ color_primary #C4704B */
-export const LV_COLOR_BRAND: string = '#C4704B';
-/** 卡片进度条轨道（极浅苔绿）＝ 品牌绿 10% 叠白 */
-export const LV_COLOR_TRACK: string = '#E6F7F0';
-/** 卡片正文强调字色（深墨绿，浅底可读） */
-export const LV_COLOR_TEXT: string = '#17352A';
+/** 品牌紫（主操作/进度填充/胶囊底）＝ color_primary #6D28A6 */
+export const LV_COLOR_BRAND: string = '#6D28A6';
+/** 卡片进度条轨道（极浅紫）＝ 品牌紫 10% 叠白 */
+export const LV_COLOR_TRACK: string = '#EAE0F4';
+/** 卡片正文强调字色（近黑，浅底可读） */
+export const LV_COLOR_TEXT: string = '#111827';
 /** 标记完成按钮文字（白） */
 export const LV_COLOR_ON_BRAND: string = '#FFFFFF';
 
@@ -193,7 +193,7 @@ export class LiveViewService {
   async startAiExtract(): Promise<LiveViewState> {
     return this.start({
       event: LiveViewService.EVENT_AI_EXTRACT,
-      title: 'AI 正在解析群消息',
+      title: '正在解析群消息',
       contentText: '正在提炼…',
       useTimerPlaceholder: false,
       percent: 0
@@ -375,22 +375,22 @@ export class LiveViewService {
    *
    * —— 胶囊态模板 ——
    *   场景一（进度）：ProgressCapsule（CAPSULE_TYPE_PROGRESS=3）
-   *     backgroundColor = LV_COLOR_BRAND #10B981（Hearthly 品牌绿）
+   *     backgroundColor = LV_COLOR_BRAND #6D28A6（品牌紫）
    *     content = "正在提炼… NN%"（12sp 系统字体，白字）
    *     progress = 0~100，indeterminate = false（明确进度，平滑推进由限频保证）
    *   场景二（倒计时）：TimerCapsule（CAPSULE_TYPE_TIMER=2）
-   *     backgroundColor = LV_COLOR_BRAND #10B981
+   *     backgroundColor = LV_COLOR_BRAND #6D28A6
    *     content = "专注中"；time = 专注时长毫秒初值（系统每秒自走字）
    *     isCountdown = true（倒计时；"⏳ 25:00" 数字由系统渲染，字体不可控）
    *
    * —— 卡片态模板 ——
    *   primary.title    = 任务/场景名（加粗，16sp 系统字体）
-   *   primary.content  = RichText[]（text + textColor #17352A）；
+   *   primary.content  = RichText[]（text + textColor #111827）；
    *                      场景二嵌 ${placeholder.timer} 占位符，系统自动刷新
    *   primary.layoutData = ProgressLayout（LAYOUT_TYPE_PROGRESS）
    *     progress        = 0~100（场景一：提炼进度；场景二：专注已过时长占比）
-   *     color           = #10B981（进度填充）
-   *     backgroundColor = #E6F7F0（轨道，品牌绿 10%）
+   *     color           = #6D28A6（进度填充）
+   *     backgroundColor = #EAE0F4（轨道，品牌紫 10%）
    *     indicatorType   = INDICATOR_TYPE_OVERLAY（指示小图标压在进度线上）
    *     lineType        = LINE_TYPE_THICK_SOLID_LINE（粗实线，远距离可辨）
    *   layoutData.serviceButtons = [{ name: '标记完成', clickAction: WantAgent }]

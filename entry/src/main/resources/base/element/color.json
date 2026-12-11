@@ -2,11 +2,11 @@
   "color": [
     {
       "name": "start_window_background",
-      "value": "#FFFFFF"
+      "value": "#17122B"
     },
     {
       "name": "color_primary",
-      "value": "#C4704B"
+      "value": "#6D28A6"
     },
     {
       "name": "color_text_primary",
@@ -34,7 +34,7 @@
     },
     {
       "name": "color_todo_accent",
-      "value": "#C4704B"
+      "value": "#6D28A6"
     },
     {
       "name": "color_due_soon",
@@ -98,11 +98,11 @@
     },
     {
       "name": "color_tag_todo_bg",
-      "value": "#F5E6DC"
+      "value": "#F1E8F8"
     },
     {
       "name": "color_tag_todo_text",
-      "value": "#A55B3C"
+      "value": "#5B2186"
     },
     {
       "name": "color_tag_important_bg",
@@ -166,27 +166,27 @@
     },
     {
       "name": "color_poster_top",
-      "value": "#EDF2FF"
+      "value": "#F3ECF9"
     },
     {
       "name": "color_poster_mid",
-      "value": "#F2F4FA"
+      "value": "#F5F0FA"
     },
     {
       "name": "color_poster_bottom",
-      "value": "#F5F5F7"
+      "value": "#F7F4FA"
     },
     {
       "name": "color_accent_vivid",
-      "value": "#3B70F3"
+      "value": "#8B3DB8"
     },
     {
       "name": "color_accent_warm",
-      "value": "#E47C36"
+      "value": "#A84393"
     },
     {
       "name": "color_accent_track",
-      "value": "#E5EBFA"
+      "value": "#EAE0F4"
     },
     {
       "name": "color_titlebar_glass",
@@ -198,7 +198,7 @@
     },
     {
       "name": "color_stat_todo",
-      "value": "#0E8A7E"
+      "value": "#6D28A6"
     },
     {
       "name": "color_stat_important",
@@ -238,7 +238,7 @@
     },
     {
       "name": "color_todo_stroke",
-      "value": "#8C4ECDC4"
+      "value": "#8C6D28A6"
     },
     {
       "name": "color_fade_clear",
@@ -310,11 +310,11 @@
     },
     {
       "name": "color_accent_fixed",
-      "value": "#C4704B"
+      "value": "#6D28A6"
     },
     {
       "name": "color_accent_fixed_soft",
-      "value": "#F5E6DC"
+      "value": "#F1E8F8"
     }
   ]
 }

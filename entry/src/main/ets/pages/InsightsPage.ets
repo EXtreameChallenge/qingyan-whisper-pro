@@ -4,6 +4,7 @@ import { IntelligenceDao } from '../database/IntelligenceDao';
 import { IntelligenceItem, IntelligenceCategory } from '../models/IntelligenceItem';
 import { DateUtils } from '../utils/DateUtils';
 import { WindowMetricsService } from '../services/WindowMetricsService';
+import { subscribeDataChanged, unsubscribeDataChanged } from '../services/DataRefreshBus';
 import { FontSize, Layout, Radius, ThemePalette, ThemeTone, Themes, Typography, Weight } from '../constants/DesignTokens';
 import { ThemeService, COLOR_MODE_EVENT_ID, readIsDarkSync } from '../services/ThemeService';
 import { AIGreetingService, InsightStats, AiTextResult } from '../services/AIGreetingService';
@@ -103,6 +104,10 @@ export struct InsightsPage {
   private colorEventCallback: (data: emitter.EventData) => void = (data: emitter.EventData): void => {
     this.refreshColorMode();
   };
+  /** REWORK-D：清空数据 / 新增情报后，已挂载的洞察页立即重查统计 */
+  private onDataChanged: (data: emitter.EventData) => void = (data: emitter.EventData): void => {
+    this.loadData();
+  };
   private settings: RenderingContextSettings = new RenderingContextSettings(true);
   private arcCtx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.settings);
   private arcReady: boolean = false;
@@ -118,6 +123,8 @@ export struct InsightsPage {
     this.tone = Themes.tone(this.palette, this.isDark);
     // R22-FINAL：订阅明暗档变化（本页是常驻 Tab，无 onPageShow，事件是唯一刷新通道）
     this.subscribeColorMode();
+    // REWORK-D：订阅数据变更（清空 / 新增情报），统计即时重查
+    subscribeDataChanged(this.onDataChanged);
     await this.loadData();
   }
 
@@ -152,6 +159,7 @@ export struct InsightsPage {
       }
       this.colorSubscribed = false;
     }
+    unsubscribeDataChanged(this.onDataChanged);
   }
 
   async loadData(): Promise<void> {
@@ -451,7 +459,7 @@ export struct InsightsPage {
       return '暂无足够数据生成洞察。';
     }
     if (looksLikeJson(t)) {
-      return 'AI 洞察生成异常';
+      return '本地洞察解析异常';
     }
     return t;
   }
@@ -461,7 +469,7 @@ export struct InsightsPage {
     if (looksLikeJson(this.insightText)) {
       return '解析异常';
     }
-    return this.insightSource === 'llm' ? 'AI 生成' : '本地生成';
+    return this.insightSource === 'llm' ? '本地规则' : '本地生成';
   }
 
   @Builder
@@ -498,7 +506,7 @@ export struct InsightsPage {
                 .fontSize(FontSize.BODY)
                 .fontWeight(Weight.LIGHT)
                 .fontColor($r('app.color.color_text_secondary'))
-              Text('含今日实时提炼')
+              Text('含本次本地提炼')
                 .fontFamily(Typography.FAMILY)
                 .fontSize(FontSize.MICRO)
                 .fontWeight(Weight.LIGHT)
@@ -810,7 +818,7 @@ export struct InsightsPage {
       ListItem() {
         Column({ space: 8 }) {
           Row() {
-            Text('AI 洞察')
+            Text('本地洞察')
               .fontFamily(Typography.FAMILY)
               .fontSize(13)
               .fontWeight(Weight.TITLE)

@@ -230,14 +230,20 @@ export struct TodoPage {
 
     this.isListInteracting = true;
     this.togglingId = item.id;
+    // W5-FIX③：先在本地把目标状态翻转（@Trace 观察属性，卡片勾选态即时重渲染），
+    // 再落库并重查对账；避免「勾选后需重启才显示完成」的延迟刷新问题。
+    const target: boolean = !item.isCompleted;
+    item.isCompleted = target;
     try {
-      if (item.isCompleted) {
-        await this.intelligenceDao.markAsUncompleted(item.id);
-      } else {
+      if (target) {
         await this.intelligenceDao.markAsCompleted(item.id);
+      } else {
+        await this.intelligenceDao.markAsUncompleted(item.id);
       }
       await this.refreshData();
     } catch (error) {
+      // 落库失败：回滚本地乐观翻转，保持界面与数据库一致
+      item.isCompleted = !target;
       console.error('Toggle complete failed: ' + String(error));
       promptAction.showToast({ message: '操作失败，请重试' });
     } finally {

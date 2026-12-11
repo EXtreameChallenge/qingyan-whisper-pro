@@ -29,12 +29,12 @@ export struct PosterHeader {
   @Param weekActivity: number[] = [0, 0, 0, 0, 0, 0, 0];
 
   // ——— 主题色 ———
-  @Param accent: string = '#C4704B';
-  @Param accentSoft: string = '#F5E6DC';
-  @Param gradientTop: string = '#EDF2FF';
-  @Param gradientMid: string = '#F2F4FA';
-  @Param gradientBottom: string = '#F5F5F7';
-  @Param glow: string = '#C4704B';
+  @Param accent: string = '#6D28A6';
+  @Param accentSoft: string = '#F1E8F8';
+  @Param gradientTop: string = '#FFFFFF';
+  @Param gradientMid: string = '#F7F1FB';
+  @Param gradientBottom: string = '#F5F0FA';
+  @Param glow: string = '#6D28A6';
 
   @Param onTodoTap: () => void = () => {};
   /** 深色模式标记：柱状图透明度按明暗分档（R21-DARKMODE） */
@@ -94,7 +94,7 @@ export struct PosterHeader {
             .height(6)
             .fill(this.accent)
             .opacity(this.orbPulse)
-          Text('AI 简报')
+          Text('本地简报')
             .fontFamily(Typography.SANS_FAMILY)
             .fontSize(11)
             .fontWeight(Weight.TITLE)
@@ -165,7 +165,7 @@ export struct PosterHeader {
             .borderRadius(Radius.CAPSULE)
         }
         Blank()
-        Text(this.aiSource === 'llm' ? 'AI 生成' : '本地生成')
+        Text(this.aiSource === 'llm' ? '本地规则' : '本地生成')
           .fontFamily(Typography.SANS_FAMILY)
           .fontSize(10)
           .fontColor($r('app.color.color_text_tertiary'))

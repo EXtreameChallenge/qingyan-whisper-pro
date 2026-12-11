@@ -95,11 +95,11 @@ struct WidgetCard {
             .width(22)
             .height(22)
             .fill(Color.Transparent)
-            .stroke('#8C4ECDC4')
+            .stroke($r('app.color.color_todo_stroke'))
             .strokeWidth(1.8)
           Text('✓')
             .fontSize(11)
-            .fontColor('#4ECDC4')
+            .fontColor($r('app.color.color_primary'))
         }
         .width(30)
         .height(30)
@@ -111,7 +111,7 @@ struct WidgetCard {
       .width('100%')
       .padding({ top: 8, bottom: 8, left: 10, right: 4 })
       .borderRadius(12)
-      .backgroundColor('#0F4ECDC4')
+      .backgroundColor($r('app.color.color_accent_fixed_soft'))
       .layoutWeight(1)
       .alignItems(VerticalAlign.Center)
 
@@ -161,7 +161,7 @@ struct WidgetCard {
           .width('100%')
           .height(6)
           .borderRadius(3)
-          .backgroundColor('#E8EEE9')
+          .backgroundColor($r('app.color.color_accent_track'))
         Row()
           .width(`${this.progressPct}%`)
           .height(6)
@@ -231,6 +231,14 @@ struct WidgetCard {
     .width('100%')
     .height('100%')
     .borderRadius(20)
-    .backgroundColor($r('app.color.color_surface_glass'))
+    .linearGradient({
+      angle: 180,
+      colors: [
+        [$r('app.color.color_poster_top'), 0.0],
+        [$r('app.color.color_poster_mid'), 0.55],
+        [$r('app.color.color_poster_bottom'), 1.0]
+      ]
+    })
+    .border({ color: $r('app.color.color_card_hairline'), width: 1 })
   }
 }

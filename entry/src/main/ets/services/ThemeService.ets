@@ -14,8 +14,8 @@ const KEY_SCHEMA: string = 'schema_ver';
  * 为什么必须再迁一次：用户反馈"系统蓝泛滥"。排查结论不是写死了 Color.Blue，
  * 而是**持久化的 preset_id 停在 ocean**（`Themes.OCEAN.accent = #3B70F3`，
  * 就是截图里那条蓝色的分类胶囊 / Dock 选中块 / 虚线导入卡）。
- * schema_ver 已到 3 的安装不会再次迁移，于是永远拿不到 R33 起的赤陶品牌色。
- * 版本 +1 后，所有老安装被强制收口到 HEARTHLY（#C4704B），
+ * schema_ver 已到 3 的安装不会再次迁移，于是永远拿不到 R33 起的品牌紫。
+ * 版本 +1 后，所有老安装被强制收口到 HEARTHLY（#6D28A6），
  * 之后用户在「我的 → 个性化」里的选择仍然会被尊重（本迁移只跑一次）。
  */
 const SCHEMA_VER: number = 5;
@@ -99,9 +99,9 @@ export class ThemeService {
         return;
       }
       const cur: string = await this.pref.get(KEY_PRESET, '') as string;
-      // R36：schema_ver < 5 的安装一律强制回到赤陶品牌色。
+      // R36：schema_ver < 5 的安装一律强制回到品牌紫。
       // 这里覆盖用户此前选过的 ocean 是**有意为之**：该值多半来自旧默认值而非主动选择，
-      // 且用户已明确要求"全局只允许赤陶 #C4704B"。迁移只跑一次，之后不再干预。
+      // 且用户已明确要求"全局只允许品牌主色"。迁移只跑一次，之后不再干预。
       if (ver < 5) {
         await this.pref.put(KEY_PRESET, Themes.DEFAULT_ID);
       } else if (cur === '' || cur === 'ocean' || cur === 'sunset' || cur === 'forest') {
