@@ -2,19 +2,19 @@
   "string": [
     {
       "name": "app_name",
-      "value": "轻言Whisper"
+      "value": "Whisper Pro"
     },
     {
       "name": "module_desc",
-      "value": "轻言入口模块"
+      "value": "Whisper Pro 入口模块"
     },
     {
       "name": "EntryAbility_desc",
-      "value": "轻言主界面"
+      "value": "Whisper Pro 主界面"
     },
     {
       "name": "EntryAbility_label",
-      "value": "轻言Whisper"
+      "value": "Whisper Pro"
     },
     {
       "name": "permission_vibrate_reason",
