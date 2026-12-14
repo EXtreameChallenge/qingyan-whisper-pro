@@ -40,7 +40,7 @@ Whisper Pro 是「群聊通知智能整理」应用的 **Pro 分叉仓**，定�
 
 - 应用显示名：**Whisper Pro**（不含"轻言"字样）
 - 包名（bundleName）：`com.notification.intelligence.pro`
-- 版本线：**2.1.0**（versionCode `2100000`）
+- 版本线：**2.1.3**（versionCode `2100003`）
 - 开源仓库：`qingyan-whisper-pro`，组织 **EXtreameChallenge**，同步镜像 GitHub / Gitee / GitCode 三平台
 - 默认架构：**纯单机**——无 `INTERNET` 权限，通知与情报数据仅存本机
 
@@ -83,7 +83,7 @@ Pro 仓验证过的功能，要下放回上架版，必须依次通过三道闸�
 
 ### 二、第一批回补（代码完成 · 构建通过 · 运行时受阻）
 
-以下功能从下架/裁剪状态回补到 Pro 仓：代码完成且接线闭合，构建通过（BUILD PASS）；运行时实测进行中，尚无实测证据：
+以下功能从下架/裁剪状态回补到 Pro 仓：代码完成且接线闭合，构建通过（BUILD PASS）；运行时实测被模拟器 uuid 故障阻塞，四项尚无实测证据：
 
 | 功能 | 代码 / 构建 | 运行时 |
 |---|---|---|
