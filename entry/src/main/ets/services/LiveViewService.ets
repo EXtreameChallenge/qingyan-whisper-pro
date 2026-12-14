@@ -348,7 +348,7 @@ export class LiveViewService {
   private async buildCompleteAction(taskId: number): Promise<WantAgent | null> {
     try {
       const want: Want = {
-        bundleName: 'com.notification.intelligence',
+        bundleName: 'com.notification.intelligence.pro',
         abilityName: 'EntryAbility',
         parameters: {
           'liveViewAction': LV_ACTION_COMPLETE_TASK,
