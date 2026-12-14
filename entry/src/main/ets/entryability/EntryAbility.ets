@@ -12,7 +12,6 @@ import { OnDeviceNlpService } from '../services/OnDeviceNlpService';
 import { NotificationListenerService } from '../services/NotificationListenerService';
 import { LiveViewService } from '../services/LiveViewService';
 import { notifyColorModeChanged } from '../services/ThemeService';
-import { PrivacyConsentService } from '../utils/PrivacyConsent';
 
 /**
  * ENG-006：初始化结果聚合。onWindowStageCreate 据此判断"首启状态是否可信"，
@@ -235,15 +234,6 @@ export default class EntryAbility extends UIAbility {
       hilog.error(DOMAIN, TAG, 'Settings init failed: %{public}s', String(error));
     }
 
-    // 3.5) W5 接线：隐私同意状态服务初始化（独立 preferences 文件）。
-    // 失败不阻塞启动；isConsented 读取失败时保守返回 false，按未同意处理。
-    try {
-      await PrivacyConsentService.getInstance().init(this.context);
-      hilog.info(DOMAIN, TAG, 'PrivacyConsent service init success');
-    } catch (error) {
-      hilog.error(DOMAIN, TAG, 'PrivacyConsent init failed: %{public}s', String(error));
-    }
-
     // 4) AI 服务初始化已移至首屏加载之后后台执行（见 onWindowStageCreate）。
 
     // 通知监听由 NotificationListenerService 承接（授权入口在首页「去开启」按钮中由用户主动触发）。
@@ -314,32 +304,22 @@ export default class EntryAbility extends UIAbility {
     // C18：首屏渲染前应用主题，避免闪白/闪黑
     await this.applyTheme();
     let page: string;
-    // W5 接线：隐私同意闸门。未明示同意（含升级后补同意场景）一律先进引导页，不进首页。
-    let consentBlocked: boolean = false;
-
+    // REJECT2-D：隐私同意职责已移交 AGC 平台隐私托管，包内不再保留自建同意闸门。
+    // 首启路由仅按首启标记判断：首次启动进产品引导页，其余情况进首页。
     if (!initResult.settingsInitialized) {
-      // Preferences 初始化失败按「未同意」fail-closed 处理：不静默放行首页，
-      // 强制进入同意流程；下方 consentBlocked 闸门保持引导页并清空卡片目标页。
+      // Preferences 初始化失败：保守进产品引导页，禁止静默放行首页 / 白屏。
       hilog.error(DOMAIN, TAG,
         'Settings not initialized (preferences init failed). Fail-closed: routing to OnboardingPage.');
-      consentBlocked = true;
       page = 'pages/OnboardingPage';
     } else {
       const isFirstLaunch = await settings.isFirstLaunch();
-      const consented: boolean = await PrivacyConsentService.getInstance().isConsented();
-      consentBlocked = !consented;
-      page = (!consented || isFirstLaunch) ? 'pages/OnboardingPage' : 'pages/Index';
-      hilog.info(DOMAIN, TAG, 'Routing by persisted state: isFirstLaunch=%{public}s consented=%{public}s -> %{public}s',
-        isFirstLaunch.toString(), consented.toString(), page);
+      page = isFirstLaunch ? 'pages/OnboardingPage' : 'pages/Index';
+      hilog.info(DOMAIN, TAG, 'Routing by persisted state: isFirstLaunch=%{public}s -> %{public}s',
+        isFirstLaunch.toString(), page);
     }
 
-    // 未同意隐私政策：强制引导页，卡片/接续目标页不得绕过该闸门（同意前不得采集）。
-    if (consentBlocked) {
-      page = 'pages/OnboardingPage';
-      this.pendingTargetPage = '';
-      hilog.warn(DOMAIN, TAG, 'Privacy consent not granted, routing to OnboardingPage (target page bypass blocked)');
-    } else if (this.pendingTargetPage.length > 0) {
-      // 卡片点击 / 接续恢复指定的目标页优先于默认首页
+    // 卡片点击 / 接续恢复指定的目标页优先于默认首页（不再做包内同意拦截清空）。
+    if (this.pendingTargetPage.length > 0) {
       page = this.pendingTargetPage;
       this.pendingTargetPage = '';
       hilog.info(DOMAIN, TAG, 'Loading continuation/card target page: %{public}s', page);

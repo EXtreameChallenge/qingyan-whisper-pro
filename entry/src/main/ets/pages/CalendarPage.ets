@@ -1,4 +1,4 @@
-import { router } from '@kit.ArkUI';
+import { router, promptAction } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { IntelligenceDao } from '../database/IntelligenceDao';
 import { IntelligenceItem, IntelligenceCategory } from '../models/IntelligenceItem';
@@ -19,6 +19,7 @@ interface DayCell {
 
 interface AgendaRow {
   id: number;
+  notificationId: number;
   title: string;
   dueLabel: string;
   category: string;
@@ -194,6 +195,7 @@ export struct CalendarPage {
       if ((due.length >= 10 && due.substring(0, 10) === key) || (due.length === 0 && sameCreated)) {
         rows.push({
           id: item.id,
+          notificationId: item.notificationId,
           title: item.actionItem.length > 0 ? item.actionItem : item.summary,
           dueLabel: due.length >= 16 ? due.replace('T', ' ').substring(11, 16) : '全天',
           category: item.category as string,
@@ -202,6 +204,20 @@ export struct CalendarPage {
       }
     }
     this.agenda = rows;
+  }
+
+  /** 点击日程行 → 跳转条目详情（与 TodoPage.openDetail 同口径） */
+  private openDetail(row: AgendaRow): void {
+    router.pushUrl({
+      url: 'pages/TodoDetail',
+      params: {
+        id: row.id,
+        notificationId: row.notificationId
+      }
+    }).catch((error: Error) => {
+      hilog.error(DOMAIN, TAG, 'open detail failed: %{public}s', String(error));
+      promptAction.showToast({ message: '打开详情失败，请重试' });
+    });
   }
 
   private changeMonth(delta: number): void {
@@ -465,6 +481,9 @@ export struct CalendarPage {
           .padding({ left: 12, right: 12, top: 10, bottom: 10 })
           .backgroundColor($r('app.color.color_bg_page'))
           .borderRadius(12)
+          .onClick(() => {
+            this.openDetail(row);
+          })
         }, (row: AgendaRow): string => row.id.toString() + '_' + row.title)
       }
     }

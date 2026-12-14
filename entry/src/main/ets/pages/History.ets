@@ -7,6 +7,9 @@ import { vibrator } from '@kit.SensorServiceKit';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { Spacing, Radius, Typography, Layout, getThemeAccent } from '../constants/DesignTokens';
+import { router, promptAction } from '@kit.ArkUI';
+import { notifyDataChanged, subscribeDataChanged, unsubscribeDataChanged } from '../services/DataRefreshBus';
+import { emitter } from '@kit.BasicServicesKit';
 
 /** R22：关键词胶囊（时间/地点/任务）数据结构 */
 interface KeywordChip {
@@ -19,17 +22,22 @@ interface KeywordChip {
 /** R22：地点后缀（报告厅/礼堂 等补充） */
 const PLACE_SUFFIX: string = '会议室|教室|大厅|报告厅|办公室|图书馆|实验室|操场|食堂|礼堂|中心|大厦|广场|公园|现场|车间|门店';
 
+/** R2-2.1.4：去掉地点残留前缀（「明天下午3点去第一会议室」曾抽成「去第一会议室」） */
+function trimPlaceLead(text: string): string {
+  return text.replace(/^[去到来在于赴往回至点分时]+/, '');
+}
+
 /** R22：从正文提取地点关键词（在/于 + 地点，或边界 + 地点词；时间短语不作地点） */
 function extractPlaceText(text: string): string {
   const withPrefix: RegExp = new RegExp('(?:在|于|到)\\s*([一-龥A-Za-z0-9]{1,12}?(?:' + PLACE_SUFFIX + '))');
   const m1 = text.match(withPrefix);
-  if (m1 && m1[1] && m1[1].length > 1) {
-    return m1[1];
+  if (m1 && m1[1] && trimPlaceLead(m1[1]).length > 1) {
+    return trimPlaceLead(m1[1]);
   }
   const loose: RegExp = new RegExp('(?:^|[，。；、\\s到])([一-龥A-Za-z]{2,8}?(?:' + PLACE_SUFFIX + '))');
   const m2 = text.match(loose);
-  if (m2 && m2[1] && m2[1].length > 1) {
-    return m2[1];
+  if (m2 && m2[1] && trimPlaceLead(m2[1]).length > 1) {
+    return trimPlaceLead(m2[1]);
   }
   return '';
 }
@@ -131,8 +139,22 @@ export struct HistoryComponent {
   private intelligenceDao: IntelligenceDao = new IntelligenceDao();
   private notificationDao: NotificationDao = new NotificationDao();
 
+  /**
+   * R2-2.1.2（体验版驳回「数据更新不及时」）：本组件是常驻 Tab 内嵌结构，没有 onPageShow，
+   * 详情页/日历/AI 助理写库后只广播事件，此前无人订阅 → 历史流水停在旧数据，须切 Tab 才刷新。
+   * 这里补订阅：收到 DATA_CHANGED 即重查（回调必须是同一函数引用，卸载时才能正确解绑）。
+   */
+  private dataChangedCallback: (data: emitter.EventData) => void = (data: emitter.EventData): void => {
+    this.loadData();
+  };
+
   async aboutToAppear(): Promise<void> {
+    subscribeDataChanged(this.dataChangedCallback);
     await this.loadData();
+  }
+
+  aboutToDisappear(): void {
+    unsubscribeDataChanged(this.dataChangedCallback);
   }
 
   async loadData(): Promise<void> {
@@ -237,15 +259,26 @@ export struct HistoryComponent {
       } else {
         ForEach(this.filteredItems, (item: IntelligenceItem) => {
           ListItem() {
-            HistoryCard({ item: item })
+            HistoryCard({
+              item: item,
+              onSelect: (it: IntelligenceItem) => {
+                this.openDetail(it);
+              }
+            })
           }
           .margin({ bottom: 10 })
           // R19-2 手势：左滑呼出「置顶 / 删除」，弹簧回弹
           .swipeAction({
-            end: this.swipeActions(item),
+            end: {
+              builder: () => {
+                this.swipeActions(item)
+              }
+            },
             edgeEffect: SwipeEdgeEffect.Spring
           })
-        }, (item: IntelligenceItem): string => item.id.toString())
+        }, (item: IntelligenceItem): string =>
+          // REJECT2「以此为鉴」：key 并入 priority/isCompleted，置顶/勾选后原地即时刷新星标与完成态
+          item.id.toString() + '_' + item.priority.toString() + '_' + item.isCompleted.toString())
       }
     }
     .width('100%')
@@ -332,6 +365,7 @@ export struct HistoryComponent {
     try {
       await this.intelligenceDao.setPriority(item.id, item.priority > 0 ? 0 : 1);
       await this.loadData();
+      notifyDataChanged();
     } catch (error) {
       console.error('pin failed: ' + String(error));
     }
@@ -342,9 +376,24 @@ export struct HistoryComponent {
     try {
       await this.intelligenceDao.deleteById(item.id);
       await this.loadData();
+      notifyDataChanged();
     } catch (error) {
       console.error('delete failed: ' + String(error));
     }
+  }
+
+  /** 点击历史条目 → 跳转条目详情（与 TodoPage.openDetail 同口径） */
+  private openDetail(item: IntelligenceItem): void {
+    router.pushUrl({
+      url: 'pages/TodoDetail',
+      params: {
+        id: item.id,
+        notificationId: item.notificationId
+      }
+    }).catch((error: Error) => {
+      console.error('Open history detail failed: ' + String(error));
+      promptAction.showToast({ message: '打开详情失败，请重试' });
+    });
   }
 
   private async onDeleteRaw(item: NotificationItem): Promise<void> {
@@ -380,6 +429,7 @@ struct FilterChip {
 @ComponentV2
 struct HistoryCard {
   @Param item: IntelligenceItem = new IntelligenceItem();
+  @Param onSelect: (item: IntelligenceItem) => void = () => {};
 
   getCategoryColor(): ResourceColor {
     switch (this.item.category) {
@@ -436,12 +486,22 @@ struct HistoryCard {
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
+
+      // 置顶标识：priority=1 时显示实心星标（对齐待办页星标口径）
+      if (this.item.priority === 1) {
+        SymbolGlyph($r('sys.symbol.star_fill'))
+          .fontSize(16)
+          .fontColor([$r('app.color.color_due_soon')])
+      }
     }
     .width('100%')
     .padding(Spacing.MD)
     .backgroundColor($r('app.color.color_surface_glass'))
     .backgroundBlurStyle(BlurStyle.Thin, { policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
-        .borderRadius(Radius.CARD)
+    .borderRadius(Radius.CARD)
+    .onClick(() => {
+      this.onSelect(this.item);
+    })
   }
 }
 

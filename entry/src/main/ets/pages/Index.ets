@@ -5,7 +5,7 @@ import { SettingsService } from '../utils/SettingsService';
 import { ProfilePage } from './ProfilePage';
 import { InsightsPage } from './InsightsPage';
 import { ItemsPage } from './ItemsPage';
-import { subscribeDataChanged, unsubscribeDataChanged } from '../services/DataRefreshBus';
+import { subscribeDataChanged, unsubscribeDataChanged, notifyDataChanged } from '../services/DataRefreshBus';
 import { TextModifier, uiMaterial } from '@kit.ArkUI';
 import { promptAction, router } from '@kit.ArkUI';
 import { vibrator } from '@kit.SensorServiceKit';
@@ -593,7 +593,7 @@ struct Index {
 
       // 通过系统文件选择器真实落盘到用户 Download 目录
       const options = new picker.DocumentSaveOptions();
-      options.newFileNames = [`轻言Whisper情报_${Date.now()}.csv`];
+      options.newFileNames = [`Whisper Pro情报_${Date.now()}.csv`];
       const context = getContext(this) as common.UIAbilityContext;
       const documentPicker = new picker.DocumentViewPicker(context);
       const uris: string[] = await documentPicker.save(options);
@@ -656,10 +656,36 @@ struct Index {
     }
   }
 
+  /** 窄屏首页点击卡片 → 跳转条目详情（与 TodoPage.openDetail 同口径） */
+  private openItemDetail(item: IntelligenceItem): void {
+    router.pushUrl({
+      url: 'pages/TodoDetail',
+      params: {
+        id: item.id,
+        notificationId: item.notificationId
+      }
+    }).catch((error: Error) => {
+      console.error('Open home item detail failed: ' + String(error));
+      promptAction.showToast({ message: '打开详情失败，请重试' });
+    });
+  }
+
   async markItemCompleted(id: number): Promise<void> {
+    // 本地乐观翻转：先把对应条目标为已完成，落库失败再回滚（对齐 TodoPage.toggleComplete）
+    const applyLocal = (list: IntelligenceItem[], value: boolean): void => {
+      for (const it of list) {
+        if (it.id === id) {
+          it.isCompleted = value;
+        }
+      }
+    };
+    applyLocal(this.todayItems, true);
+    applyLocal(this.filteredItems, true);
     try {
       await this.intelligenceDao.markAsCompleted(id);
       await this.refreshData();
+      // 跨页广播：事项 / 洞察页同步重查，避免列表陈旧
+      notifyDataChanged();
       // 触觉反馈
       try {
         await this.vibrateFeedback();
@@ -667,6 +693,10 @@ struct Index {
         // 忽略振动错误
       }
     } catch (error) {
+      // 回滚本地翻转，保持界面与库一致
+      applyLocal(this.todayItems, false);
+      applyLocal(this.filteredItems, false);
+      this.refreshData();
       console.error('Mark completed failed:', error);
       promptAction.showToast({
         message: '操作失败，请重试',
@@ -802,14 +832,14 @@ struct Index {
                       item.category === IntelligenceCategory.TODO ? '待办' :
                       item.category === IntelligenceCategory.IMPORTANT ? '重要' : '其他';
       
-      const shareText = `📋 轻言Whisper\n` +
+      const shareText = `📋 Whisper Pro\n` +
                         `━━━━━━━━━━━━━\n` +
                         `分类：${category}\n` +
                         `来源：${item.appName}${item.sender ? ' - ' + item.sender : ''}\n` +
                         `时间：${time}\n` +
                         `内容：${item.summary}\n` +
                         `━━━━━━━━━━━━━\n` +
-                        `我用轻言Whisper管理群消息，不再错过重要信息！`;
+                        `我用Whisper Pro管理群消息，不再错过重要信息！`;
 
       // 复制到剪贴板
       const pasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, shareText);
@@ -1627,12 +1657,16 @@ struct Index {
                   },
                   onShare: (item: IntelligenceItem) => {
                     this.shareItem(item);
+                  },
+                  onSelect: (it: IntelligenceItem) => {
+                    this.openItemDetail(it);
                   }
                 })
               }
               // R21-REV：卡片间距统一 16vp（任务书 Step 3 口径）
               .margin({ bottom: 16 })
-            }, (item: IntelligenceItem): string => item.id.toString())
+            }, (item: IntelligenceItem): string =>
+              item.id.toString() + '_' + item.isCompleted.toString() + '_' + item.summary)
           }
         }
         .width('100%')
