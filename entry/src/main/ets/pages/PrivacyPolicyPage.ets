@@ -2,7 +2,7 @@
  * TASK-APPREVIEW-FIX-20261209-W2：包内可完整浏览的隐私政策页。
  *
  * 入口：引导页《隐私政策》文本、设置页「隐私政策」入口。
- * 政策正文与代码实际行为逐项核对（OnboardingPage / Index /
+ * 政策正文与代码实际行为逐项核对（Index /
  * ClipboardService / DataResetService），
  * 不写代码中不存在的行为，也不漏写实际存在的处理项。
  * 政策文本内嵌于本页，未改动 string.json（W1 独占）。
@@ -86,7 +86,7 @@ struct PrivacyPolicyPage {
             Column({ space: 0 }) {
               // 应用与开发者信息
               Column({ space: 4 }) {
-                this.infoRow('应用名称', '轻言Whisper（包名：com.notification.intelligence）')
+                this.infoRow('应用名称', 'Whisper Pro（包名：com.notification.intelligence.pro）')
                 this.infoRow('开发者', '橙紫Challenge 荆林')
                 this.infoRow('政策版本', 'v' + PRIVACY_POLICY_VERSION)
                 this.infoRow('更新日期', PRIVACY_POLICY_UPDATED_DATE)
@@ -100,7 +100,7 @@ struct PrivacyPolicyPage {
 
               // 引言
               this.sectionTitle('引言')
-              this.bodyText('本政策说明轻言Whisper（以下简称"本应用"）如何处理你在使用过程中产生的信息。本应用为本地处理类工具，不接入账号登录服务，你的消息文本不会被上传至服务器。请你在使用前完整阅读本政策；勾选同意即表示你已理解并接受本政策全部内容。')
+              this.bodyText('本政策说明Whisper Pro（以下简称"本应用"）如何处理你在使用过程中产生的信息。本应用为本地处理类工具，不接入账号登录服务，你的消息文本不会被上传至服务器。请你在使用前完整阅读本政策。')
 
               // 一、收集和处理的信息
               this.sectionTitle('一、我们收集和处理的信息类型、目的、方式与范围')
@@ -114,7 +114,7 @@ struct PrivacyPolicyPage {
               this.sectionTitle('2. 剪贴板信息')
               this.bodyText('信息类型：剪贴板内容。')
               this.bodyText('使用目的：在你主动使用导入/粘贴功能带入长消息时，提供"提炼"入口，避免重复输入。')
-              this.bodyText('方式与范围：应用先判断剪贴板是否有内容（不读取正文）；仅在你主动使用导入/粘贴功能点按入口后读取剪贴板内容，读取后仅在本机处理；应用不持久化剪贴板原文，本地仅保存文本长度与哈希指纹用于去重；你主动导入的文本按本机消息内容存入本地数据库，不上传服务器、不向第三方提供。')
+              this.bodyText('方式与范围：仅在你主动使用导入/粘贴功能、点按系统粘贴控件并获得一次性读取授权后，读取剪贴板内容；读取后仅在本机处理；应用不持久化剪贴板原文，本地仅保存文本长度与哈希指纹用于去重；你主动导入的文本按本机消息内容存入本地数据库，不上传服务器、不向第三方提供。')
 
               this.sectionTitle('3. 账号标识信息')
               this.bodyText('信息类型：本应用当前版本不提供账号登录功能，不收集 UnionID、昵称、头像等账号标识信息。')
@@ -161,7 +161,7 @@ struct PrivacyPolicyPage {
       .backgroundColor($r('app.color.color_bg_page'))
       .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
     }
-    .title({ main: '隐私政策', sub: '轻言Whisper 隐私与信息处理说明' }, {
+    .title({ main: '隐私政策', sub: 'Whisper Pro 隐私与信息处理说明' }, {
       barStyle: BarStyle.STACK,
       mainTitleModifier: this.mainTitleModifier,
       subTitleModifier: this.subTitleModifier

@@ -89,6 +89,26 @@ const TEMP_MARKERS: string[] = ['后', '然后', '接着', '再', '并', '，', 
 /** 动词集合：用于判断「否定词—动作」之间是否夹入动词 */
 const VERB_SET: string[] = RECV_VERBS.concat(RETAIN_VERBS, CANCEL_VERBS, C_SUBMIT, C_CTX);
 
+/** G 类：显式待办标记（R2-2.1.2 新增，非动作词表扩充，独立分支）
+ *  体验版驳回「首页-导入并提炼：无法提炼待办事项」的修法：
+ *  群消息本身常直接写明「待办」「待办事项」「□」「- [ ]」等显式标记，
+ *  这类消息不需要 A/B/C 动作词表推断，命中即判 TODO。
+ */
+const EXPLICIT_TODO_MARKERS: string[] = ['待办', '□', '- [ ]', 'TODO', 'todo'];
+
+/** 显式标记的失效语境：已办结/取消/无待办（避免旧记录被重复判为新待办） */
+const TODO_INVALID_HINTS: string[] = [
+  '已完成', '完成了', '做完', '已办结', '已处理', '已取消', '取消待办', '没有待办', '暂无待办', '无待办', '不需要'
+];
+
+/** 是否存在生效的显式待办标记 */
+function hasExplicitTodoMarker(content: string): boolean {
+  if (!containsAnyKeyword(content, EXPLICIT_TODO_MARKERS)) {
+    return false;
+  }
+  return !containsAnyKeyword(content, TODO_INVALID_HINTS);
+}
+
 // ==================== 通用辅助函数 ====================
 
 export function containsAnyKeyword(content: string, keywords: string[]): boolean {
@@ -309,6 +329,11 @@ export function classifyByRules(content: string): IntelligenceCategory {
     return IntelligenceCategory.MENTION_ME;
   }
 
+  // L2.5 显式待办标记（R2-2.1.2）：消息自带「待办/□/- [ ]」等标记，无需动作词表推断
+  if (hasExplicitTodoMarker(content)) {
+    return IntelligenceCategory.TODO;
+  }
+
   // L3 A 类：确定性任务短语
   for (const phrase of A_CLASS_PHRASES) {
     const positions: number[] = occurrencesOf(content, phrase);
@@ -396,6 +421,10 @@ export function extractActionItem(content: string): string {
     text = text.substring(1).trim();
   }
 
+  // R2-2.1.3：去掉显式待办标记前缀（待办提醒/待办事项/待办/TODO/□/- [ ]），
+  // 卡片本身已是待办，标题再挂「待办提醒：」是重复噪音。
+  text = text.replace(/^(?:【?待办提醒】?|【?待办事项】?|【?待办】?|TODO[:：]?|todo[:：]?|□|- \[ \])\s*[:：]?\s*/, '').trim();
+
   // 去掉时间表达：日期词 + 时段 + 数字点 + （半/分） + （之前/前/截止/截至）
   // 匹配模式：(今天|明天|后天|(本|下)?周X) + (时段)? + (数字)点 + (半/分)? + (之前|前|截止|截至)?
   text = text.replace(
@@ -470,7 +499,11 @@ export function extractLocation(content: string): string {
     return withPrefix[2].trim();
   }
   const place = (content ?? '').match(/(教学楼[A-Z]\d{3}|[一-龥]{2,8}(会议室|教室|办公室))/);
-  return place ? place[1] : '';
+  if (!place) {
+    return '';
+  }
+  // R2-2.1.3：去掉时间/动词残留前缀（「3点去第一会议室」曾抽成「点去第一会议室」）
+  return place[1].replace(/^[点分时去到来在于赴往回至]+/, '');
 }
 
 /**

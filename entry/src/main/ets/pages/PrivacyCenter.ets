@@ -1,4 +1,4 @@
-import { promptAction, TextModifier } from '@kit.ArkUI';
+import { router, TextModifier } from '@kit.ArkUI';
 import { emitter } from '@kit.BasicServicesKit';
 import { Typography, Weight, Themes, ThemePalette, ThemeTone, FontSize, Radius } from '../constants/DesignTokens';
 import { ThemeService, COLOR_MODE_EVENT_ID, readIsDarkSync } from '../services/ThemeService';
@@ -110,6 +110,28 @@ struct PrivacyCenter {
             this.claimCard('数据本地存储', '所有情报、通知与偏好仅写入本机数据库，不上传服务器。')
             this.claimCard('本地规则提炼', '全部解析在本机完成，不上传任何账号、设备或消息数据。')
             this.claimCard('一键清除权利', '设置页「清空所有数据」可随时删除全部本地记录，不可恢复。')
+
+            // REJECT2-D：隐私政策全文直达入口
+            Row({ space: 12 }) {
+              Text('《隐私政策》全文')
+                .fontFamily(Typography.FAMILY)
+                .fontSize(15)
+                .fontWeight(Weight.TITLE)
+                .fontColor($r('app.color.color_text_primary'))
+                .layoutWeight(1)
+              Text('›')
+                .fontFamily(Typography.FAMILY)
+                .fontSize(18)
+                .fontColor($r('app.color.color_text_tertiary'))
+            }
+            .width('100%')
+            .padding(16)
+            .backgroundColor($r('app.color.color_surface_glass'))
+            .backgroundBlurStyle(BlurStyle.Thin, { policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+            .borderRadius(Radius.CARD)
+            .onClick(() => {
+              router.pushUrl({ url: 'pages/PrivacyPolicyPage' });
+            })
 
             Row().width('100%').height(120)
           }

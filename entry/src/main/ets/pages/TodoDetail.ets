@@ -64,6 +64,7 @@ export struct TodoDetail {
   @Local taskPerson: string = '';
   @Local taskRaw: string = '';
   @Local taskCompleted: boolean = false;
+  @Local taskCategory: string = '';
   @Local taskPriority: number = 0;
   @Local taskApp: string = '';
   @Local taskSender: string = '';
@@ -134,6 +135,7 @@ export struct TodoDetail {
       this.taskLocation = item.location;
       this.taskPerson = item.person;
       this.taskCompleted = item.isCompleted;
+      this.taskCategory = item.category as string;
       this.taskPriority = item.priority;
       this.taskApp = item.appName;
       this.taskSender = item.sender;
@@ -487,50 +489,52 @@ export struct TodoDetail {
     .alignItems(HorizontalAlign.Start)
   }
 
-  /** 状态操作区：标记完成 / 撤销 */
+  /** 状态操作区：标记完成 / 撤销（仅 TODO 待办条目展示；@我/重要/其他条目不提供完成操作） */
   @Builder
   actionCard() {
     Column({ space: 10 }) {
-      if (this.taskCompleted) {
-        Row({ space: 8 }) {
-          SymbolGlyph($r('sys.symbol.checkmark_circle_fill'))
-            .fontSize(18)
-            .fontColor([$r('app.color.color_success')])
-          Text('已完成')
-            .fontFamily(Typography.FAMILY)
-            .fontSize(15)
-            .fontColor($r('app.color.color_success'))
-          Blank()
-        }
-        .width('100%')
+      if (this.taskCategory === IntelligenceCategory.TODO) {
+        if (this.taskCompleted) {
+          Row({ space: 8 }) {
+            SymbolGlyph($r('sys.symbol.checkmark_circle_fill'))
+              .fontSize(18)
+              .fontColor([$r('app.color.color_success')])
+            Text('已完成')
+              .fontFamily(Typography.FAMILY)
+              .fontSize(15)
+              .fontColor($r('app.color.color_success'))
+            Blank()
+          }
+          .width('100%')
 
-        Text('撤销完成')
-          .fontFamily(Typography.SANS_FAMILY)
-          .fontSize(13)
-          .fontColor($r('app.color.color_text_secondary'))
-          .textAlign(TextAlign.Center)
-          .width('100%')
-          .padding({ top: 11, bottom: 11 })
-          .backgroundColor($r('app.color.color_bg_page'))
-          .borderRadius(22)
-          .onClick(() => {
-            this.toggleCompleted();
-          })
-      } else {
-        Text(this.actionBusy ? '处理中…' : '标记为已完成')
-          .fontFamily(Typography.SANS_FAMILY)
-          .fontSize(15)
-          .fontWeight(Weight.TITLE)
-          .fontColor(Color.White)
-          .textAlign(TextAlign.Center)
-          .width('100%')
-          .padding({ top: 13, bottom: 13 })
-          .backgroundColor(getThemeAccent())
-          .borderRadius(22)
-          .enabled(!this.actionBusy)
-          .onClick(() => {
-            this.toggleCompleted();
-          })
+          Text('撤销完成')
+            .fontFamily(Typography.SANS_FAMILY)
+            .fontSize(13)
+            .fontColor($r('app.color.color_text_secondary'))
+            .textAlign(TextAlign.Center)
+            .width('100%')
+            .padding({ top: 11, bottom: 11 })
+            .backgroundColor($r('app.color.color_bg_page'))
+            .borderRadius(22)
+            .onClick(() => {
+              this.toggleCompleted();
+            })
+        } else {
+          Text(this.actionBusy ? '处理中…' : '标记为已完成')
+            .fontFamily(Typography.SANS_FAMILY)
+            .fontSize(15)
+            .fontWeight(Weight.TITLE)
+            .fontColor(Color.White)
+            .textAlign(TextAlign.Center)
+            .width('100%')
+            .padding({ top: 13, bottom: 13 })
+            .backgroundColor(getThemeAccent())
+            .borderRadius(22)
+            .enabled(!this.actionBusy)
+            .onClick(() => {
+              this.toggleCompleted();
+            })
+        }
       }
     }
     .width('100%')
@@ -870,8 +874,10 @@ export struct TodoDetail {
           ListItem() {
             this.infoCard()
           }
-          ListItem() {
-            this.actionCard()
+          if (this.taskCategory === IntelligenceCategory.TODO) {
+            ListItem() {
+              this.actionCard()
+            }
           }
           ListItem() {
             this.decomposeCard()

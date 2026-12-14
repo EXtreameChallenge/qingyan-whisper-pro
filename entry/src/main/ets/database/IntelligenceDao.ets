@@ -102,7 +102,7 @@ export class IntelligenceDao {
         `SELECT * FROM intelligence_item
          WHERE timestamp >= ?
          AND category IN ('MENTION_ME', 'TODO', 'IMPORTANT', 'OTHER')
-         ORDER BY is_completed ASC, timestamp DESC`,
+         ORDER BY priority DESC, is_completed ASC, timestamp DESC`,
         [startTime]
       );
 

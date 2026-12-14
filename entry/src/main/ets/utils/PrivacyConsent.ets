@@ -23,14 +23,13 @@ export interface ConsentInfo {
 /**
  * TASK-APPREVIEW-FIX-20261209-W2：隐私同意状态持久化。
  *
- * 独立 preferences 文件（privacy_consent），不复用 SettingsService 的键空间，
- * 避免与其他修复包并发写同一配置文件。落盘内容：
- * - consented：是否已明示同意；
- * - consent_time：同意时间（epoch 毫秒）；
- * - policy_version：同意时对应的政策版本号。
+ * 独立 preferences 文件（privacy_consent），不复用 SettingsService 的键空间。
+ * 落盘内容：consented（是否明示同意）、consent_time（同意时间 epoch 毫秒）、
+ * policy_version（同意时政策版本号）。
  *
- * 路由层校验（EntryAbility）如需接入，调用 isConsented() 即可；
- * 本服务只负责读取/写入，不修改任何业务状态判定。
+ * REJECT2-D：同意职责已移交 AGC 平台隐私托管，包内不再调用 saveConsent /
+ * isConsented / getConsentInfo（无消费方，保留类与方法以备回溯）；本文件仅
+ * PRIVACY_POLICY_VERSION / PRIVACY_POLICY_UPDATED_DATE 常量仍被政策页引用。
  */
 export class PrivacyConsentService {
   private static instance: PrivacyConsentService | null = null;
