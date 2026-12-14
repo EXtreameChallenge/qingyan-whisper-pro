@@ -7,6 +7,8 @@
     "pages/InsightDetail",
     "pages/TodoDetail",
     "pages/CalendarPage",
-    "pages/PrivacyPolicyPage"
+    "pages/PrivacyPolicyPage",
+    "pages/ChatPage",
+    "pages/AppLockPassword"
   ]
 }

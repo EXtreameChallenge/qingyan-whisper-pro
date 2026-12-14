@@ -3,6 +3,8 @@ import { bundleManager } from '@kit.AbilityKit';
 import { emitter } from '@kit.BasicServicesKit';
 import { Typography, Weight, Themes, ThemePalette, ThemeTone, FontSize, Radius, Spacing, ShadowToken, MotionToken, Layout } from '../constants/DesignTokens';
 import { AgentPreferenceService } from '../services/AgentPreferenceService';
+import { AppLockService } from '../services/AppLockService';
+import { AppPasswordService } from '../services/AppPasswordService';
 import { ThemeService, COLOR_MODE_EVENT_ID, readIsDarkSync } from '../services/ThemeService';
 import { WindowMetricsService } from '../services/WindowMetricsService';
 import { EmptyState } from '../components/EmptyState';
@@ -37,8 +39,13 @@ export struct ProfilePage {
 
   private agentPref: AgentPreferenceService = AgentPreferenceService.getInstance();
   private resetService: DataResetService = DataResetService.getInstance();
+  private lockService: AppLockService = AppLockService.getInstance();
+  private pwdService: AppPasswordService = AppPasswordService.getInstance();
   /** 清空进行中锁：防止确认弹框连击叠加第二个清空事务 */
   @Local isClearing: boolean = false;
+  /** 应用锁开关与密码兜底状态（第一批功能回补，不含登录态） */
+  @Local appLock: boolean = false;
+  @Local hasAppPassword: boolean = false;
   private themeService: ThemeService = ThemeService.getInstance();
   private colorSubscribed: boolean = false;
   private colorEventCallback: (data: emitter.EventData) => void = (data: emitter.EventData): void => {
@@ -91,6 +98,8 @@ export struct ProfilePage {
       await this.themeService.init(hostCtx);
       await this.agentPref.init(hostCtx);
     }
+    this.appLock = await this.agentPref.isAppLockEnabled();
+    this.hasAppPassword = await this.pwdService.hasPassword();
     const palette = await this.themeService.getPalette();
     this.paletteId = palette.id;
     // R21-DARKMODE：按系统 colorMode 选明暗档（原写死 false 导致深色下登录卡浅底浅字）
@@ -124,6 +133,37 @@ export struct ProfilePage {
     }
   }
 
+  /**
+   * R25-D1：开启应用锁时的风险提示。
+   * 设备没有生物识别又没设密码，就只剩「模拟验证」——虽不会死锁但等于没锁，
+   * 这里主动把用户推到密码设置页。
+   */
+  private async onLockEnabled(): Promise<void> {
+    this.hasAppPassword = await this.pwdService.hasPassword();
+    const bio: boolean = this.lockService.isBiometricAvailable();
+    if (bio && this.hasAppPassword) {
+      promptAction.showToast({ message: '应用锁已开启' });
+      return;
+    }
+    if (!bio && !this.hasAppPassword) {
+      promptAction.showToast({ message: '本机无生物识别，请先设置应用锁密码', duration: 4000 });
+      router.pushUrl({ url: 'pages/AppLockPassword' });
+      return;
+    }
+    if (!bio) {
+      promptAction.showToast({ message: '应用锁已开启，解锁将使用密码' });
+      return;
+    }
+    promptAction.showToast({ message: '应用锁已开启' });
+  }
+
+  private async refreshPwdState(): Promise<void> {
+    const has: boolean = await this.pwdService.hasPassword();
+    if (has !== this.hasAppPassword) {
+      this.hasAppPassword = has;
+    }
+  }
+
   @Builder
   secSecurity() {
           // ===== 分组 1：安全与隐私 =====
@@ -136,6 +176,75 @@ export struct ProfilePage {
             .margin({ top: 24 })
 
           Column({ space: 0 }) {
+            // 应用锁开关
+            Row({ space: 12 }) {
+              Column({ space: 2 }) {
+                Text('应用锁')
+                  .fontFamily(Typography.SANS_FAMILY)
+                  .fontSize(15)
+                  .fontWeight(Weight.TITLE)
+                  .fontColor($r('app.color.color_text_primary'))
+                Text('开启后每次启动需指纹/面容验证')
+                  .fontFamily(Typography.SANS_FAMILY)
+                  .fontSize(FontSize.MICRO)
+                  .fontColor($r('app.color.color_text_tertiary'))
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+
+              Toggle({ type: ToggleType.Switch, isOn: this.appLock })
+                .selectedColor(this.tone.accent)
+                .onChange((isOn: boolean) => {
+                  this.appLock = isOn;
+                  this.agentPref.setAppLock(isOn);
+                  if (isOn) {
+                    this.onLockEnabled();
+                  } else {
+                    promptAction.showToast({ message: '应用锁已关闭' });
+                  }
+                })
+            }
+            .width('100%')
+            .padding(16)
+
+            this.divider()
+
+            // 应用锁密码（生物识别失败/不可用时的兜底）
+            Row({ space: 12 }) {
+              Column({ space: 2 }) {
+                Text('应用锁密码')
+                  .fontFamily(Typography.SANS_FAMILY)
+                  .fontSize(15)
+                  .fontWeight(Weight.BODY)
+                  .fontColor($r('app.color.color_text_primary'))
+                Text(this.hasAppPassword
+                  ? (this.lockService.isBiometricAvailable() ? '已设置 · 指纹失败时可改用密码' : '已设置 · 本机无生物识别，解锁将使用密码')
+                  : (this.lockService.isBiometricAvailable() ? '未设置 · 建议设置，避免识别失败后进不去' : '未设置 · 本机无生物识别，强烈建议立即设置'))
+                  .fontFamily(Typography.SANS_FAMILY)
+                  .fontSize(FontSize.MICRO)
+                  .fontColor($r('app.color.color_text_tertiary'))
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+
+              Text('›')
+                .fontFamily(Typography.SANS_FAMILY)
+                .fontSize(18)
+                .fontColor($r('app.color.color_text_tertiary'))
+            }
+            .width('100%')
+            .padding(16)
+            .onClick(() => {
+              router.pushUrl({ url: 'pages/AppLockPassword' });
+            })
+            .onVisibleAreaChange([0.0, 1.0], (isVisible: boolean) => {
+              if (isVisible) {
+                this.refreshPwdState();
+              }
+            })
+
+            this.divider()
+
             // 隐私中心
             Row({ space: 12 }) {
               Text('隐私与安全中心')

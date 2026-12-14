@@ -10,6 +10,7 @@ import { CrashLogger } from '../utils/CrashLogger';
 import { ContinuationStateService } from '../services/ContinuationStateService';
 import { OnDeviceNlpService } from '../services/OnDeviceNlpService';
 import { NotificationListenerService } from '../services/NotificationListenerService';
+import { AppLockService, AppLockDecision } from '../services/AppLockService';
 import { LiveViewService } from '../services/LiveViewService';
 import { notifyColorModeChanged } from '../services/ThemeService';
 import { PrivacyConsentService } from '../utils/PrivacyConsent';
@@ -403,10 +404,31 @@ export default class EntryAbility extends UIAbility {
     hilog.info(DOMAIN, TAG, 'Ability onForeground');
     // W5-FIX④：移除切回前台时的自动剪贴板探测（静默读取）。
     // 剪贴板内容仅在用户主动点按官方 PasteButton 安全控件后一次性读取。
+    // R20 缺口二：切回前台做一次应用锁裁决（开关关闭时零副作用）；
+    // 判定结果经 AppLockService pending 标记 + emitter 事件双通道送达 UI 层遮罩。
+    this.evaluateAppLock();
     // R22-FINAL：切回前台补一次明暗档广播。系统深浅色在后台切换时，
     // 页面的 isDark/tone（字符串色，不随 $r() 自动反转）会停留在旧档，
     // 造成「浅底浅字」；onConfigurationUpdate 已覆盖前台切换，这里是后台切换兜底。
     notifyColorModeChanged();
+  }
+
+  /**
+   * R20：应用锁前台拦截（合自历史 6cf11eb，保留 r5 隐私同意校验等其余改动）。
+   * 先确保偏好已加载（首次前台可能早于页面初始化），再请求裁决；
+   * 任何异常都只记录日志，绝不让应用锁逻辑阻塞或拖垮启动。
+   */
+  private evaluateAppLock(): void {
+    const lockService: AppLockService = AppLockService.getInstance();
+    lockService.init(this.context)
+      .then((): void => {
+        const decision: AppLockDecision = lockService.requestLockOnForeground();
+        hilog.info(DOMAIN, TAG, 'AppLock decision: required=%{public}s mode=%{public}s reason=%{public}s',
+          decision.required.toString(), decision.mode, decision.reason);
+      })
+      .catch((error: Error): void => {
+        hilog.error(DOMAIN, TAG, 'AppLock evaluation fatal (non-blocking): %{public}s', error.message);
+      });
   }
 
   /**

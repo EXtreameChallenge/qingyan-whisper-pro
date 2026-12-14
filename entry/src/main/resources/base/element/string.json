@@ -19,6 +19,10 @@
     {
       "name": "permission_vibrate_reason",
       "value": "用于触觉反馈，如完成、删除等操作的短振提示"
+    },
+    {
+      "name": "permission_biometric_reason",
+      "value": "用于应用锁指纹/面容解锁，仅在本机使用"
     }
   ]
 }

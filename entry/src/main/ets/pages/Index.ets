@@ -5,10 +5,11 @@ import { SettingsService } from '../utils/SettingsService';
 import { ProfilePage } from './ProfilePage';
 import { InsightsPage } from './InsightsPage';
 import { ItemsPage } from './ItemsPage';
+import { ChatPage } from './ChatPage';
 import { subscribeDataChanged, unsubscribeDataChanged } from '../services/DataRefreshBus';
 import { TextModifier, uiMaterial } from '@kit.ArkUI';
 import { promptAction, router } from '@kit.ArkUI';
-import { vibrator } from '@kit.SensorServiceKit';
+import { vibrator, sensor } from '@kit.SensorServiceKit';
 import { pasteboard, emitter } from '@kit.BasicServicesKit';
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { picker, fileIo } from '@kit.CoreFileKit';
@@ -23,6 +24,8 @@ import { AIGreetingService, GreetingStats, AiTextResult } from '../services/AIGr
 import { AgentPreferenceService } from '../services/AgentPreferenceService';
 import { LiveViewService, LiveViewState } from '../services/LiveViewService';
 import { ContinuationStateService } from '../services/ContinuationStateService';
+import { AppLockService, APP_LOCK_EVENT_ID, LOCK_MODE_SYSTEM, LOCK_MODE_SIMULATED, LOCK_MODE_PASSWORD, AuthOutcome } from '../services/AppLockService';
+import { AppPasswordService } from '../services/AppPasswordService';
 import { ClipboardService, ClipProbeResult } from '../services/ClipboardService';
 import { WindowMetricsService, WindowMetrics } from '../services/WindowMetricsService';
 import { EmptyState } from '../components/EmptyState';
@@ -115,6 +118,38 @@ struct Index {
   private clipboardService: ClipboardService = ClipboardService.getInstance();
   /** 本次进程内「安全控件」提示只出现一次，避免每次切前台都打扰 */
   private clipSecureShown: boolean = false;
+  // ===== R20 应用锁拦截遮罩（合自历史 6cf11eb）=====
+  @Local lockVisible: boolean = false;
+  @Local lockMode: string = LOCK_MODE_SIMULATED;
+  @Local lockStatus: string = '';
+  @Local lockBusy: boolean = false;
+  private lockService: AppLockService = AppLockService.getInstance();
+  /** 密码兜底——生物识别不可用/失败时的唯一活路（Asset 加密存储） */
+  private pwdService: AppPasswordService = AppPasswordService.getInstance();
+  @Local lockPwd: string = '';
+  @Local lockPwdError: string = '';
+  @Local hasAppPassword: boolean = false;
+  /** 密码防穷举：连续输错 5 次锁定 60 秒（UI 层节流，不进库不进网） */
+  @Local pwdFailCount: number = 0;
+  private pwdLockUntil: number = 0;
+  private lockSubscribed: boolean = false;
+  private lockEventCallback: (data: emitter.EventData) => void = (data: emitter.EventData): void => {
+    if (this.lockService.consumePending()) {
+      this.showLockOverlay();
+    }
+  };
+  // ===== 摇一摇（加速度计订阅/退订链）=====
+  @Local lastShakeTime: number = 0;
+  private shakeCallback: (data: sensor.AccelerometerResponse) => void = (data: sensor.AccelerometerResponse): void => {
+    const mag: number = Math.sqrt(data.x * data.x + data.y * data.y + data.z * data.z);
+    const nowTs: number = Date.now();
+    if (mag > 22 && nowTs - this.lastShakeTime > 3000) {
+      this.lastShakeTime = nowTs;
+      this.injectText = '';
+      promptAction.showToast({ message: '已刷新数据' });
+      this.refreshData();
+    }
+  };
   private colorSubscribed: boolean = false;
   /**
    * R22-FINAL：明暗档变化事件（系统深浅色切换 / setColorMode 强制切换）。
@@ -179,7 +214,12 @@ struct Index {
     // 剪贴板服务初始化（仅用户主动粘贴时读取）
     if (hostCtx) {
       await this.clipboardService.init(hostCtx);
+      await this.lockService.init(hostCtx);
     }
+    this.subscribeLockEvent();
+    // 冷启动时 Ability 的前台回调可能早于本页挂载，这里补消费一次 pending 标记
+    this.checkAppLock();
+    this.startShakeDetect();
     this.subscribeColorMode();
   }
 
@@ -224,6 +264,162 @@ struct Index {
       } catch (error) {
         console.error('subscribe color mode event failed: ' + String(error));
       }
+    }
+  }
+
+  /** 订阅应用锁事件：切回前台时 EntryAbility 发出，页面即时弹遮罩 */
+  private subscribeLockEvent(): void {
+    if (this.lockSubscribed) {
+      return;
+    }
+    try {
+      emitter.on({ eventId: APP_LOCK_EVENT_ID }, this.lockEventCallback);
+      this.lockSubscribed = true;
+    } catch (error) {
+      console.error('subscribe lock event failed: ' + String(error));
+    }
+  }
+
+  /** 消费一次应用锁 pending 标记（无标记则零副作用） */
+  private checkAppLock(): void {
+    if (this.lockVisible) {
+      return;
+    }
+    if (this.lockService.consumePending()) {
+      this.showLockOverlay();
+    }
+  }
+
+  /**
+   * R25-D1：显示应用锁遮罩（三分流，杜绝死锁）。
+   * 有生物识别 → SYSTEM（系统弹窗，失败可切密码）；
+   * 无生物识别但有密码 → PASSWORD；都没有 → SIMULATED（显式打桩）。
+   * 三种模式一律保留「退出应用」逃生路。
+   */
+  private async showLockOverlay(): Promise<void> {
+    if (this.lockVisible) {
+      return;
+    }
+    const available: boolean = this.lockService.isBiometricAvailable();
+    this.hasAppPassword = await this.pwdService.hasPassword();
+    this.lockPwd = '';
+    this.lockPwdError = '';
+    this.lockVisible = true;
+    if (available) {
+      this.lockMode = LOCK_MODE_SYSTEM;
+      this.lockStatus = '正在请求系统指纹/面容验证…';
+      this.runSystemAuth();
+      return;
+    }
+    if (this.hasAppPassword) {
+      this.lockMode = LOCK_MODE_PASSWORD;
+      this.lockStatus = '当前设备无生物识别，请输入应用锁密码';
+      return;
+    }
+    this.lockMode = LOCK_MODE_SIMULATED;
+    this.lockStatus = '当前设备无生物识别硬件，使用模拟验证（打桩）';
+  }
+
+  /** system 模式验证失败后的备用路径：切到密码输入 */
+  private async usePasswordUnlock(): Promise<void> {
+    this.hasAppPassword = await this.pwdService.hasPassword();
+    this.lockPwd = '';
+    this.lockPwdError = '';
+    this.lockBusy = false;
+    this.lockMode = LOCK_MODE_PASSWORD;
+    this.lockStatus = this.hasAppPassword
+      ? '请输入应用锁密码'
+      : '尚未设置应用锁密码，请先退出应用，到「我的 → 应用锁密码」设置';
+  }
+
+  /** 密码解锁：Asset 里的 salt+SHA256 比对，成功才放行。R26 加防穷举节流 */
+  private async submitPassword(): Promise<void> {
+    if (this.lockBusy) {
+      return;
+    }
+    const nowMs: number = Date.now();
+    if (nowMs < this.pwdLockUntil) {
+      const remainSec: number = Math.ceil((this.pwdLockUntil - nowMs) / 1000);
+      this.lockPwdError = '尝试次数过多，请 ' + remainSec.toString() + ' 秒后再试';
+      return;
+    }
+    if (!this.pwdService.isValidFormat(this.lockPwd)) {
+      this.lockPwdError = '密码为 4–6 位数字';
+      return;
+    }
+    this.lockBusy = true;
+    const ok: boolean = await this.pwdService.verifyPassword(this.lockPwd);
+    this.lockBusy = false;
+    if (ok) {
+      this.pwdFailCount = 0;
+      this.pwdLockUntil = 0;
+      this.lockService.markUnlocked();
+      this.lockVisible = false;
+      this.lockStatus = '';
+      this.lockPwd = '';
+      this.lockPwdError = '';
+      promptAction.showToast({ message: '密码验证通过，已解锁' });
+      return;
+    }
+    this.pwdFailCount = this.pwdFailCount + 1;
+    if (this.pwdFailCount >= 5) {
+      this.pwdFailCount = 0;
+      this.pwdLockUntil = nowMs + 60 * 1000;
+      this.lockPwd = '';
+      this.lockPwdError = '连续 5 次错误，已锁定 60 秒';
+      return;
+    }
+    this.lockPwdError = '密码不正确（' + this.pwdFailCount.toString() + '/5），请重试';
+  }
+
+  private runSystemAuth(): void {
+    if (this.lockBusy) {
+      return;
+    }
+    this.lockBusy = true;
+    this.lockService.authenticate((outcome: AuthOutcome): void => {
+      this.lockBusy = false;
+      if (outcome.ok) {
+        this.lockVisible = false;
+        this.lockStatus = '';
+      } else {
+        this.lockStatus = outcome.message + '，可改用应用锁密码或退出应用';
+      }
+    });
+  }
+
+  /** 模拟验证通过（仅无生物识别且未设密码的设备使用） */
+  private simulatedPass(): void {
+    this.lockService.markUnlocked();
+    this.lockVisible = false;
+    this.lockStatus = '';
+    promptAction.showToast({ message: '模拟验证通过，已解锁' });
+  }
+
+  /** 真逃生路：先取消系统认证，再 terminateSelf；保证任何遮罩下都有出口 */
+  private exitApp(): void {
+    this.lockService.cancelAuth();
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    if (ctx) {
+      ctx.terminateSelf();
+    }
+  }
+
+  /** 摇一摇：订阅加速度计（约 200ms 采样），3 秒冷却，触发后清空输入并刷新数据 */
+  private startShakeDetect(): void {
+    try {
+      sensor.on(sensor.SensorId.ACCELEROMETER, this.shakeCallback, { interval: 200000 });
+    } catch (error) {
+      console.error('shake sensor unavailable: ' + String(error));
+    }
+  }
+
+  /** 页面销毁退订加速度计，避免悬挂回调 */
+  private stopShakeDetect(): void {
+    try {
+      sensor.off(sensor.SensorId.ACCELEROMETER, this.shakeCallback);
+    } catch (error) {
+      console.error('shake sensor unsubscribe failed: ' + String(error));
     }
   }
 
@@ -341,11 +537,23 @@ struct Index {
       this.windowMetricsOff();
       this.windowMetricsOff = undefined;
     }
+    // 退订加速度计与应用锁事件，避免悬挂回调
+    this.stopShakeDetect();
+    if (this.lockSubscribed) {
+      try {
+        emitter.off(APP_LOCK_EVENT_ID, this.lockEventCallback);
+        this.lockSubscribed = false;
+      } catch (error) {
+        // 卸载路径不抛错
+      }
+    }
   }
 
   onPageShow(): void {
     // R19：回到首页刷新数据；问候语与 AI 文案在 refreshData 完成后一并重算
     this.refreshData();
+    // R20：切回前台的瞬间做应用锁拦截判定（pending 标记消费）
+    this.checkAppLock();
     // R22-FINAL：兜底重读明暗档（onConfigurationUpdate/前台广播的补充路径）
     this.refreshColorMode();
     // R25：兜底重测窗口几何（横竖屏切换 / 折叠屏展开 / 分屏调整后安全区会变）
@@ -888,9 +1096,14 @@ struct Index {
           .tabBar(this.dockTabItem('洞察', $r('sys.symbol.square_grid_2x2'), $r('sys.symbol.square_fill_grid_2x2'), 2))
 
           TabContent() {
+            this.buildChatTab()
+          }
+          .tabBar(this.dockTabItem('AI 助理', $r('sys.symbol.message'), $r('sys.symbol.message_fill'), 3))
+
+          TabContent() {
             this.buildProfileTab()
           }
-          .tabBar(this.dockTabItem('我的', $r('sys.symbol.person'), $r('sys.symbol.person_fill'), 3))
+          .tabBar(this.dockTabItem('我的', $r('sys.symbol.person'), $r('sys.symbol.person_fill'), 4))
         }
         // 悬浮样式的三个前置条件，缺一不生效：barOverlap / vertical / barPosition
         .barOverlap(true)
@@ -956,6 +1169,11 @@ struct Index {
       // 出现在待办/历史/我的页会指错目标（实测在待办页弹出会造成误操作预期）。
       if (this.clipVisible && this.currentTab === 0) {
         this.buildClipboardTip()
+      }
+
+      // 应用锁遮罩：置顶覆盖，吃掉下层交互（按钮自身可点）
+      if (this.lockVisible) {
+        this.buildLockOverlay()
       }
 
       // R29-BUGFIX：移除底部渐隐遮罩。
@@ -1114,6 +1332,14 @@ struct Index {
       .height('100%')
   }
 
+  /** R23-IA「AI 助理」主 Tab：ChatPage（embedded 隐藏返回行，本地会话/检索/兜底回答） */
+  @Builder
+  buildChatTab() {
+    ChatPage({ embedded: true, themeAccent: this.tone.accent })
+      .width('100%')
+      .height('100%')
+  }
+
 
 
   /** R39：按当前 Tab 取页面内容（宽屏左侧导航轨复用同一套页面） */
@@ -1125,9 +1351,137 @@ struct Index {
       this.buildItemsTab()
     } else if (this.currentTab === 2) {
       this.buildInsightsTab()
+    } else if (this.currentTab === 3) {
+      this.buildChatTab()
     } else {
       this.buildProfileTab()
     }
+  }
+
+  /** 应用锁全屏遮罩：system / password / simulated 三分流，含退出应用逃生路 */
+  @Builder
+  buildLockOverlay() {
+    Column({ space: 14 }) {
+      Text('应用锁')
+        .fontFamily(Typography.FAMILY)
+        .fontSize(24)
+        .fontWeight(Weight.TITLE)
+        .fontColor($r('app.color.color_on_scrim'))
+      Text(this.lockMode === LOCK_MODE_PASSWORD
+        ? '请输入应用锁密码'
+        : (this.lockMode === LOCK_MODE_SYSTEM
+          ? '请验证指纹或面容以继续'
+          : '模拟验证（当前设备无生物识别硬件）'))
+        .fontFamily(Typography.SANS_FAMILY)
+        .fontSize(14)
+        .fontColor($r('app.color.color_on_scrim_dim'))
+        .textAlign(TextAlign.Center)
+      if (this.lockStatus.length > 0) {
+        Text(this.lockStatus)
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(12)
+          .fontColor($r('app.color.color_on_scrim_dimmer'))
+          .textAlign(TextAlign.Center)
+          .width('86%')
+      }
+
+      if (this.lockMode === LOCK_MODE_PASSWORD) {
+        TextInput({ text: this.lockPwd, placeholder: '4–6 位数字密码' })
+          .type(InputType.Password)
+          .maxLength(6)
+          .width('70%')
+          .height(46)
+          .fontSize(16)
+          .textAlign(TextAlign.Center)
+          .borderRadius(Radius.BUTTON)
+          .backgroundColor($r('app.color.color_on_scrim_btn_ghost_bg'))
+          .fontColor($r('app.color.color_on_scrim'))
+          .caretColor(Color.White)
+          .margin({ top: 8 })
+          .onChange((value: string) => {
+            this.lockPwd = value;
+            this.lockPwdError = '';
+          })
+          .onSubmit(() => {
+            this.submitPassword();
+          })
+        if (this.lockPwdError.length > 0) {
+          Text(this.lockPwdError)
+            .fontFamily(Typography.SANS_FAMILY)
+            .fontSize(12)
+            .fontColor($r('app.color.color_on_scrim_dimmer'))
+            .textAlign(TextAlign.Center)
+            .width('86%')
+        }
+        Button(this.lockBusy ? '验证中…' : '解锁')
+          .fontSize(15)
+          .fontColor($r('app.color.color_on_scrim_btn_text'))
+          .backgroundColor($r('app.color.color_on_scrim_btn_bg'))
+          .borderRadius(Radius.BUTTON)
+          .height(44)
+          .width('70%')
+          .enabled(!this.lockBusy)
+          .onClick(() => {
+            this.submitPassword();
+          })
+      } else if (this.lockMode === LOCK_MODE_SIMULATED) {
+        Button('模拟验证通过')
+          .fontSize(15)
+          .fontColor($r('app.color.color_on_scrim_btn_text'))
+          .backgroundColor($r('app.color.color_on_scrim_btn_bg'))
+          .borderRadius(Radius.BUTTON)
+          .height(44)
+          .width('70%')
+          .margin({ top: 8 })
+          .onClick(() => {
+            this.simulatedPass();
+          })
+      } else {
+        Button(this.lockBusy ? '验证中…' : '重新验证')
+          .fontSize(15)
+          .fontColor($r('app.color.color_on_scrim_btn_text'))
+          .backgroundColor($r('app.color.color_on_scrim_btn_bg'))
+          .borderRadius(Radius.BUTTON)
+          .height(44)
+          .width('70%')
+          .margin({ top: 8 })
+          .enabled(!this.lockBusy)
+          .onClick(() => {
+            this.runSystemAuth();
+          })
+        if (this.hasAppPassword) {
+          Button('使用密码解锁')
+            .fontSize(14)
+            .fontColor($r('app.color.color_on_scrim'))
+            .backgroundColor($r('app.color.color_on_scrim_btn_ghost_bg'))
+            .borderRadius(Radius.BUTTON)
+            .height(42)
+            .width('70%')
+            .onClick(() => {
+              this.usePasswordUnlock();
+            })
+        }
+      }
+
+      // 逃生路：任何模式下都必须能离开，绝不再出现「点了没反应」的假取消
+      Button('退出应用')
+        .fontSize(14)
+        .fontColor($r('app.color.color_on_scrim'))
+        .backgroundColor($r('app.color.color_on_scrim_btn_ghost_bg'))
+        .borderRadius(Radius.BUTTON)
+        .height(42)
+        .width('70%')
+        .margin({ top: 2 })
+        .onClick(() => {
+          this.exitApp();
+        })
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
+    .backgroundColor($r('app.color.color_scrim'))
+    .hitTestBehavior(HitTestMode.Default)
   }
 
   /**
