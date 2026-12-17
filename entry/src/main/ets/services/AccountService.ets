@@ -14,6 +14,14 @@ const TAG = 'AccountService';
 const PREF_NAME: string = 'account_store';
 /** Preferences 中持久化的当前账号 ID 键 */
 const PREF_KEY_CURRENT: string = 'current_account_id';
+/** Preferences 中持久化的当前身份来源键：local / huawei_id */
+const PREF_KEY_AUTH_SOURCE: string = 'auth_source';
+/** 身份来源：本地离线账号 */
+export const AUTH_SOURCE_LOCAL: string = 'local';
+/** 身份来源：华为账号（Account Kit UnionID 映射） */
+export const AUTH_SOURCE_HUAWEI: string = 'huawei_id';
+/** 外部账号映射类型：华为账号 */
+const EXTERNAL_TYPE_HUAWEI: string = 'huawei_id';
 
 /** Asset 条目别名前缀（按 accountId 区分） */
 const ALIAS_PREFIX: string = 'qingyan_pro_account_';
@@ -45,6 +53,17 @@ export interface AccountResult {
 }
 
 /**
+ * 外部账号映射（如华为账号 UnionID → 本地档案），
+ * 只保存映射关系与脱敏标识，不替代 local_account。
+ */
+export interface ExternalAccountMapping {
+  externalType: string;
+  externalId: string;
+  localAccountId: string;
+  boundAt: number;
+}
+
+/**
  * 项3：本地账号服务（纯单机，不联网）。
  *
  * 存储分工：
@@ -63,6 +82,8 @@ export class AccountService {
 
   private pref: preferences.Preferences | null = null;
   private current: LocalAccount | null = null;
+  /** 当前会话身份来源：AUTH_SOURCE_LOCAL / AUTH_SOURCE_HUAWEI */
+  private authSource: string = '';
   private initPromise: Promise<void> | null = null;
 
   private constructor() {}
@@ -104,7 +125,23 @@ export class AccountService {
       )
     `;
     await store.executeSql(createTableSql);
+    // 华为账号（外部身份）与本地档案的映射表：external_id 存 UnionID，不落凭据
+    const mappingSql: string = `
+      CREATE TABLE IF NOT EXISTS external_account_mapping (
+        external_type TEXT NOT NULL,
+        external_id TEXT NOT NULL,
+        local_account_id TEXT NOT NULL,
+        bound_at INTEGER,
+        PRIMARY KEY (external_type, external_id)
+      )
+    `;
+    await store.executeSql(mappingSql);
     hilog.info(DOMAIN, TAG, 'AccountService initialized');
+  }
+
+  /** 当前会话的身份来源；未登录返回空串 */
+  getAuthSource(): string {
+    return this.authSource;
   }
 
   /** 内存中的当前账号；未登录返回 null */
@@ -137,8 +174,11 @@ export class AccountService {
         return;
       }
       this.current = account;
+      const source: string = await this.pref.get(PREF_KEY_AUTH_SOURCE, AUTH_SOURCE_LOCAL) as string;
+      this.authSource = source.length > 0 ? source : AUTH_SOURCE_LOCAL;
       AppStorage.setOrCreate('accountLoggedIn', true);
       AppStorage.setOrCreate('accountNickname', account.nickname);
+      AppStorage.setOrCreate('accountAuthSource', this.authSource);
       hilog.info(DOMAIN, TAG, 'restored session: accountName=%{public}s', account.accountName);
     } catch (error) {
       const err: BusinessError = error as BusinessError;
@@ -191,10 +231,13 @@ export class AccountService {
       await this.insertAccount(account);
 
       this.current = account;
+      this.authSource = AUTH_SOURCE_LOCAL;
       await this.pref!.put(PREF_KEY_CURRENT, accountId);
+      await this.pref!.put(PREF_KEY_AUTH_SOURCE, AUTH_SOURCE_LOCAL);
       await this.pref!.flush();
       AppStorage.setOrCreate('accountLoggedIn', true);
       AppStorage.setOrCreate('accountNickname', nick);
+      AppStorage.setOrCreate('accountAuthSource', AUTH_SOURCE_LOCAL);
       hilog.info(DOMAIN, TAG, 'registered: accountId=%{public}s', accountId);
       return { ok: true, message: '注册成功，已自动登录', account: account };
     } catch (error) {
@@ -272,10 +315,13 @@ export class AccountService {
       };
       await this.updateAccount(success);
       this.current = success;
+      this.authSource = AUTH_SOURCE_LOCAL;
       await this.pref!.put(PREF_KEY_CURRENT, success.accountId);
+      await this.pref!.put(PREF_KEY_AUTH_SOURCE, AUTH_SOURCE_LOCAL);
       await this.pref!.flush();
       AppStorage.setOrCreate('accountLoggedIn', true);
       AppStorage.setOrCreate('accountNickname', success.nickname);
+      AppStorage.setOrCreate('accountAuthSource', AUTH_SOURCE_LOCAL);
       hilog.info(DOMAIN, TAG, 'login success: accountName=%{public}s', success.accountName);
       return { ok: true, message: '登录成功', account: success };
     } catch (error) {
@@ -292,17 +338,156 @@ export class AccountService {
   async logout(): Promise<void> {
     try {
       this.current = null;
+      this.authSource = '';
       if (this.pref !== null) {
         await this.pref.delete(PREF_KEY_CURRENT);
+        await this.pref.delete(PREF_KEY_AUTH_SOURCE);
         await this.pref.flush();
       }
       AppStorage.setOrCreate('accountLoggedIn', false);
       AppStorage.setOrCreate('accountNickname', '');
+      AppStorage.setOrCreate('accountAuthSource', '');
       hilog.info(DOMAIN, TAG, 'logged out');
     } catch (error) {
       const err: BusinessError = error as BusinessError;
       hilog.error(DOMAIN, TAG, 'logout failed: code=%{public}d msg=%{public}s',
         err.code, String(err.message));
+    }
+  }
+
+  /**
+   * 华为账号登录（外部身份）→ 本地档案映射：
+   *  - 已存在 external_account_mapping(external_type='huawei_id', external_id=UnionID) → 按映射恢复对应本地档案；
+   *  - 首次登录 → 新建独立本地档案（hw_ 前缀账号名，无本地密码）+ 写入映射；
+   *  - 不修改/不合并任何已有本地账号与 Asset 凭据（默认新建隔离，后续可加绑定）。
+   * 网络错误、未同意等失败由调用方回退到本地账号表单。
+   */
+  async loginWithHuawei(unionID: string, nickName: string): Promise<AccountResult> {
+    try {
+      if (this.pref === null) {
+        return this.fail('账号服务尚未初始化');
+      }
+      const externalId: string = unionID.trim();
+      if (externalId.length === 0) {
+        return this.fail('未获取到华为账号标识');
+      }
+      const now: number = Date.now();
+      let mapped: ExternalAccountMapping | null =
+        await this.queryMapping(EXTERNAL_TYPE_HUAWEI, externalId);
+      let account: LocalAccount | null = null;
+      if (mapped !== null) {
+        account = await this.queryAccountById(mapped.localAccountId);
+        if (account === null) {
+          // 本地档案已被删除：清理陈旧映射后按首次登录重建
+          await this.deleteMappingByExternal(EXTERNAL_TYPE_HUAWEI, externalId);
+          mapped = null;
+        }
+      }
+      if (account === null) {
+        const accountId: string = this.generateAccountId();
+        const accountName: string = await this.buildHuaweiAccountName(externalId);
+        const nickname: string = this.normalizeHuaweiNickname(nickName, externalId);
+        const created: LocalAccount = {
+          accountId: accountId,
+          accountName: accountName,
+          nickname: nickname,
+          createdAt: now,
+          lastLoginAt: now,
+          failCount: 0,
+          lockUntil: 0
+        };
+        await this.insertAccount(created);
+        const mapping: ExternalAccountMapping = {
+          externalType: EXTERNAL_TYPE_HUAWEI,
+          externalId: externalId,
+          localAccountId: accountId,
+          boundAt: now
+        };
+        await this.insertMapping(mapping);
+        account = created;
+      } else {
+        const updated: LocalAccount = {
+          accountId: account.accountId,
+          accountName: account.accountName,
+          nickname: account.nickname,
+          createdAt: account.createdAt,
+          lastLoginAt: now,
+          failCount: 0,
+          lockUntil: 0
+        };
+        await this.updateAccount(updated);
+        account = updated;
+      }
+      this.current = account;
+      this.authSource = AUTH_SOURCE_HUAWEI;
+      await this.pref.put(PREF_KEY_CURRENT, account.accountId);
+      await this.pref.put(PREF_KEY_AUTH_SOURCE, AUTH_SOURCE_HUAWEI);
+      await this.pref.flush();
+      AppStorage.setOrCreate('accountLoggedIn', true);
+      AppStorage.setOrCreate('accountNickname', account.nickname);
+      AppStorage.setOrCreate('accountAuthSource', AUTH_SOURCE_HUAWEI);
+      hilog.info(DOMAIN, TAG, 'huawei login mapped: accountId=%{public}s, unionID=%{public}s',
+        account.accountId, this.maskExternalId(externalId));
+      return { ok: true, message: '华为账号登录成功', account: account };
+    } catch (error) {
+      const err: BusinessError = error as BusinessError;
+      hilog.error(DOMAIN, TAG, 'loginWithHuawei failed: code=%{public}d msg=%{public}s',
+        err.code, String(err.message));
+      return this.fail('华为账号登录信息保存失败，请重试或改用本地账号');
+    }
+  }
+
+  /**
+   * 查询外部账号映射（脱敏：调用方仅按 UnionID 匹配）
+   */
+  async queryMapping(externalType: string, externalId: string): Promise<ExternalAccountMapping | null> {
+    const store: relationalStore.RdbStore = DatabaseHelper.getInstance()!.getStore();
+    const result: relationalStore.ResultSet = await store.querySql(
+      'SELECT external_type, external_id, local_account_id, bound_at FROM external_account_mapping WHERE external_type = ? AND external_id = ?',
+      [externalType, externalId]
+    );
+    try {
+      if (!result.goToFirstRow()) {
+        return null;
+      }
+      return this.rowToMapping(result);
+    } finally {
+      result.close();
+    }
+  }
+
+  /**
+   * 注销当前账号（应用侧）：删除 external_account_mapping 映射、删除本地档案与 Asset 凭据、清除会话。
+   * 华为账号登录的账号注销后，原 UnionID 再次登录会重新建独立档案（不恢复旧数据）。
+   * 注意：应用侧注销不等于注销华为账号；华为账号侧授权可由页面调用 cancelAuthorization 撤销。
+   */
+  async cancelAccount(): Promise<AccountResult> {
+    try {
+      if (this.current === null) {
+        return this.fail('当前未登录');
+      }
+      const accountId: string = this.current.accountId;
+      const store: relationalStore.RdbStore = DatabaseHelper.getInstance()!.getStore();
+      await store.executeSql('DELETE FROM external_account_mapping WHERE local_account_id = ?', [accountId]);
+      await this.removeSecret(accountId);
+      await store.executeSql('DELETE FROM local_account WHERE account_id = ?', [accountId]);
+      this.current = null;
+      this.authSource = '';
+      if (this.pref !== null) {
+        await this.pref.delete(PREF_KEY_CURRENT);
+        await this.pref.delete(PREF_KEY_AUTH_SOURCE);
+        await this.pref.flush();
+      }
+      AppStorage.setOrCreate('accountLoggedIn', false);
+      AppStorage.setOrCreate('accountNickname', '');
+      AppStorage.setOrCreate('accountAuthSource', '');
+      hilog.info(DOMAIN, TAG, 'account cancelled: accountId=%{public}s', accountId);
+      return { ok: true, message: '账号已注销，本地档案与映射已删除', account: null };
+    } catch (error) {
+      const err: BusinessError = error as BusinessError;
+      hilog.error(DOMAIN, TAG, 'cancelAccount failed: code=%{public}d msg=%{public}s',
+        err.code, String(err.message));
+      return this.fail('注销失败，请稍后重试');
     }
   }
 
@@ -314,6 +499,9 @@ export class AccountService {
     try {
       if (this.current === null) {
         return this.fail('当前未登录');
+      }
+      if (this.authSource === AUTH_SOURCE_HUAWEI) {
+        return this.fail('华为账号登录的账号不支持本地密码，请使用华为账号登录或切换本地账号');
       }
       if (!this.isValidPassword(newPassword)) {
         return this.fail('新密码需为 6~32 位，且同时包含字母和数字');
@@ -366,8 +554,10 @@ export class AccountService {
 
   private clearSession(): void {
     this.current = null;
+    this.authSource = '';
     AppStorage.setOrCreate('accountLoggedIn', false);
     AppStorage.setOrCreate('accountNickname', '');
+    AppStorage.setOrCreate('accountAuthSource', '');
   }
 
   private fail(message: string): AccountResult {
@@ -562,5 +752,79 @@ export class AccountService {
       'UPDATE local_account SET account_name = ?, nickname = ?, last_login_at = ?, fail_count = ?, lock_until = ? WHERE account_id = ?',
       [account.accountName, account.nickname, account.lastLoginAt, account.failCount, account.lockUntil, account.accountId]
     );
+  }
+
+  private async insertMapping(mapping: ExternalAccountMapping): Promise<void> {
+    const store: relationalStore.RdbStore = DatabaseHelper.getInstance()!.getStore();
+    const bucket: relationalStore.ValuesBucket = {
+      'external_type': mapping.externalType,
+      'external_id': mapping.externalId,
+      'local_account_id': mapping.localAccountId,
+      'bound_at': mapping.boundAt
+    };
+    const rowId: number = await store.insert('external_account_mapping', bucket);
+    if (rowId <= 0) {
+      throw new Error('insert external_account_mapping returned invalid rowId');
+    }
+  }
+
+  private async deleteMappingByExternal(externalType: string, externalId: string): Promise<void> {
+    const store: relationalStore.RdbStore = DatabaseHelper.getInstance()!.getStore();
+    await store.executeSql(
+      'DELETE FROM external_account_mapping WHERE external_type = ? AND external_id = ?',
+      [externalType, externalId]
+    );
+  }
+
+  private rowToMapping(rs: relationalStore.ResultSet): ExternalAccountMapping {
+    const mapping: ExternalAccountMapping = {
+      externalType: rs.getString(rs.getColumnIndex('external_type')),
+      externalId: rs.getString(rs.getColumnIndex('external_id')),
+      localAccountId: rs.getString(rs.getColumnIndex('local_account_id')),
+      boundAt: rs.getLong(rs.getColumnIndex('bound_at'))
+    };
+    return mapping;
+  }
+
+  /** 华为账号档案的本地账号名：hw_ + UnionID 的 SHA256 前 12 位十六进制（稳定、不暴露原值、满足本地账号名规则） */
+  private async buildHuaweiAccountName(unionID: string): Promise<string> {
+    try {
+      const md: cryptoFramework.Md = cryptoFramework.createMd('SHA256');
+      const data: cryptoFramework.DataBlob = { data: this.encode('hw_' + unionID) };
+      await md.update(data);
+      const digest: cryptoFramework.DataBlob = await md.digest();
+      const bytes: Uint8Array = digest.data;
+      let hex: string = '';
+      for (let i = 0; i < 6 && i < bytes.length; i++) {
+        const part: string = bytes[i].toString(16);
+        hex = hex + (part.length === 1 ? '0' + part : part);
+      }
+      return 'hw_' + hex;
+    } catch (error) {
+      const err: BusinessError = error as BusinessError;
+      hilog.warn(DOMAIN, TAG, 'hash unionID failed: code=%{public}d', err.code);
+      return 'hw_' + this.generateAccountId().substring(0, 12);
+    }
+  }
+
+  /** 华为账号昵称规范化：空则用「华为用户」，超长截断到 16 字符 */
+  private normalizeHuaweiNickname(nickName: string, unionID: string): string {
+    let nick: string = nickName.trim();
+    if (nick.length === 0) {
+      const tail: string = unionID.length > 4 ? unionID.substring(unionID.length - 4) : unionID;
+      nick = '华为用户' + tail;
+    }
+    if (nick.length > 16) {
+      nick = nick.substring(0, 16);
+    }
+    return nick;
+  }
+
+  /** UnionID 脱敏：前 4 + **** + 后 4 */
+  private maskExternalId(id: string): string {
+    if (id.length <= 8) {
+      return '****';
+    }
+    return id.substring(0, 4) + '****' + id.substring(id.length - 4);
   }
 }

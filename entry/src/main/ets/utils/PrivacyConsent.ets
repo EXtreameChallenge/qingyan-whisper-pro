@@ -9,10 +9,10 @@ const KEY_CONSENTED: string = 'consented';
 const KEY_CONSENT_TIME: string = 'consent_time';
 const KEY_POLICY_VERSION: string = 'policy_version';
 
-/** 当前包内隐私政策版本号；政策正文修订时同步升级 */
-export const PRIVACY_POLICY_VERSION: string = '1.0';
+/** 当前包内隐私政策版本号；政策正文修订时同步升级（2.3.0：新增华为账号登录与联网说明） */
+export const PRIVACY_POLICY_VERSION: string = '1.1';
 /** 政策正文更新日期（YYYY-MM-DD） */
-export const PRIVACY_POLICY_UPDATED_DATE: string = '2026-12-09';
+export const PRIVACY_POLICY_UPDATED_DATE: string = '2026-12-17';
 
 export interface ConsentInfo {
   consented: boolean;

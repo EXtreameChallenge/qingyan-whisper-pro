@@ -32,7 +32,8 @@ screenshots/                               # README 截图
 build-profile.json5.example                # 签名配置脱敏模板
 ```
 
-技术栈：HarmonyOS NEXT（API 26）/ ArkTS / ArkUI，Stage Model；本地规则引擎 `RuleClassifier`；sqlite（`DatabaseHelper` / DAO）；纯单机，无 `INTERNET` 权限。
+技术栈：HarmonyOS NEXT（API 26）/ ArkTS / ArkUI，Stage Model；本地规则引擎 `RuleClassifier`；sqlite（`DatabaseHelper` / DAO）。
+数据与联网边界：数据本地优先，业务数据不落云；**2.3.0 起声明 `INTERNET` + `GET_NETWORK_INFO`，仅用于华为账号登录（Account Kit：`LoginWithHuaweiIDButton` LoginType.ID / 静默登录 / profile / 撤销授权）获取 UnionID**；本地离线账号（`AccountService`）始终作为兜底；`module.json5` 的 `client_id` 当前为占位值，需 AGC 真实 Client ID 才能跑通真实登录；华为账号只做本机档案映射（`external_account_mapping`），不建云侧账号体系。个人开发者主体不可用「一键登录 / 手机号 scope」（需企业资质）。
 
 ## 三、构建与运行
 
@@ -56,5 +57,5 @@ build-profile.json5.example                # 签名配置脱敏模板
 ## 五、功能边界
 
 - **第一批回补（进行中，尚未完成）**：应用锁 / 生物识别、摇一摇（加速度计传感器）、ChatPage 对话页。
-- **第二批规划（尚未开工）**：AI 问答 / 本地助理；**联网调用大模型端点的能力属第二批，本仓当前默认纯单机**，不得在第一批实现中引入联网权限或外部端点调用。
+- **第二批规划（尚未开工）**：AI 问答 / 本地助理；**联网调用大模型端点的能力属第二批**，不得在未确认前引入除华为账号登录（Account Kit）之外的联网能力或外部端点调用。
 - 文档与代码中标注"进行中 / 规划中"的能力不得描述为已可用。

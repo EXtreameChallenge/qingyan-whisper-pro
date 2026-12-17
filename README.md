@@ -40,9 +40,10 @@ Whisper Pro 是「群聊通知智能整理」应用的 **Pro 分叉仓**，定�
 
 - 应用显示名：**Whisper Pro**（不含"轻言"字样）
 - 包名（bundleName）：`com.notification.intelligence.pro`
-- 版本线：**2.2.0**（versionCode `2200000`）
+- 版本线：**2.3.0**（versionCode `2300000`）；2.2.0 基线保留在分支 `feat/v2.2.0-optimization`
 - 开源仓库：`qingyan-whisper-pro`，组织 **EXtreameChallenge**，同步镜像 GitHub / Gitee / GitCode 三平台
-- 默认架构：**纯单机**——无 `INTERNET` 权限，通知与情报数据仅存本机（仅可选语音转写调用系统语音引擎，失败可降级）
+- 数据架构：**本地优先**——通知与情报数据仅存本机；仅「华为账号登录 / 授权 / 撤销授权」经 Account Kit 联网获取账号标识（UnionID），2.3.0 起声明 `INTERNET` + `GET_NETWORK_INFO`；本地离线账号始终作为兜底
+- 2.3.0 更新：华为账号登录（Account Kit `LoginWithHuaweiIDButton` LoginType.ID + 静默/资料获取，UnionID 仅映射本机档案、不建云账号）+ 本地离线账号兜底 + 隐私政策 v1.1；详见 `docs/CHANGELOG-2.3.0.md`
 - 2.2.0 更新（11 项）：深色中性紫黑重绘 + 6 套主题；本地账号登录/注册；语音输入/朗读/分享（小艺多维度）；一次粘贴多条消息预览拆分；6 步新手引导；提炼防照搬原文；实体解析扩至 12 类；8 种记录消息触发方式（快捷方式/通知按钮/服务卡片等；摇一摇已按用户要求移除）；待办提醒/日历/每日闹钟/.ics；Dock 毛玻璃与沉浸光感参数补全。详见 `docs/CHANGELOG-2.2.0.md`
 
 ---
@@ -80,7 +81,7 @@ Pro 仓验证过的功能，要下放回上架版，必须依次通过三道闸�
 | 情报洞察 | 会话与成员活跃度、时段分布等统计视图 |
 | 桌面服务卡片 | `FormAbility` / widget 卡片，把今日情报钉在桌面 |
 | 本地数据库 | sqlite 存储，`DatabaseHelper` 统一收口，`NotificationDao` / `IntelligenceDao` 数据访问层 |
-| 纯单机运行 | 无 `INTERNET` 权限，运行期不主动联网，数据默认不出设备 |
+| 本地优先运行 | 数据仅存本机；2.3.0 起仅华为账号登录/授权联网（`INTERNET` + `GET_NETWORK_INFO`），网络不可用时回退本地账号 |
 
 ### 二、第一批回补（代码完成 · 构建通过 · 运行时受阻）
 
@@ -189,7 +190,8 @@ qingyan-whisper-pro/
 ## 🔐 隐私与数据
 
 - 通知、情报、待办全部存本机数据库，**默认不上传**；
-- 本仓当前不含 `INTERNET` 权限；第二批规划的联网 AI 能力落地前，运行期不发起联网请求；
+- 2.3.0 起声明 `INTERNET` + `GET_NETWORK_INFO`，仅在华为账号登录 / 授权 / 撤销授权时对接华为账号服务获取 UnionID（可选头像昵称），不建云侧账号、不上传业务数据；`module.json5` 的 `client_id` 为占位值，需在 AGC 替换为真实 Client ID 后方可跑通真实登录；
+- 联网调用大模型等第二批能力仍未实现，落地前不会发起除华为账号登录外的联网请求；
 - 仓库不夹带签名口令、密钥、证书、访问令牌、个人隐私数据或本机绝对路径。
 
 ---

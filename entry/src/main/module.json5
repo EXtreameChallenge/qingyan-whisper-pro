@@ -10,6 +10,15 @@
         // 生效范围见官方约束：仅 Navigation/NavDestination 标题栏与 barPosition=End 的底部悬浮 TabBar。
         "name": "ohos.arkui.UIMaterial.state",
         "value": "enable"
+      },
+      {
+        // 2.3.0 华为账号登录（Account Kit / LoginType.ID）：
+        // OAuth 2.0 Client ID，取自 AGC「项目设置 → 常规 → 应用 → 客户端 ID」。
+        // ⚠️ PLACEHOLDER：必须替换为 AGC 真实值后华为账号登录才可能成功（否则报 1001500001 指纹/应用校验失败或无法拉起授权）。
+        // 约束：value 必须字面量，不能写 $string: 引用；若 AGC 的 Client ID 与 APP ID 相同，本项可省略。
+        // 来源：https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/account-client-id
+        "name": "client_id",
+        "value": "PLACEHOLDER_HUAWEI_CLIENT_ID"
       }
     ],
     "description": "$string:module_desc",
@@ -92,8 +101,18 @@
       }
     ],
     "requestPermissions": [
-      // [STORE-RELEASE v1.11.3] 上架版为纯单机应用：移除 INTERNET 权限，运行期不发起任何联网请求。
+      // [STORE-RELEASE v1.11.3] 上架版曾为纯单机应用：移除 INTERNET 权限，运行期不发起任何联网请求。
       // 2.2.0 起按用户要求移除摇一摇与 ohos.permission.ACCELEROMETER。
+      // [2.3.0 华为账号登录] 账号登录/授权/撤销授权为 OAuth 2.0 联网流程（错误码含 1001502005 网络错误），
+      // 按一键登录 Codelab 口径声明 INTERNET + GET_NETWORK_INFO（均为 normal 级 system_grant，安装即授予，不弹窗）。
+      // 说明：ID 登录官方「开发前提」未列权限条目，本处为按流程联网推断的必需声明，需真机断网/无权限实测确认。
+      // 来源：https://developer.huawei.com/consumer/en/codelabsPortal/carddetails/tutorials_NEXT-AccountKit-QuickLogin_en
+      {
+        "name": "ohos.permission.INTERNET"
+      },
+      {
+        "name": "ohos.permission.GET_NETWORK_INFO"
+      },
       {
         "name": "ohos.permission.VIBRATE",
         "reason": "$string:permission_vibrate_reason",
