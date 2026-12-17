@@ -9,7 +9,7 @@ import { ChatPage } from './ChatPage';
 import { subscribeDataChanged, unsubscribeDataChanged, notifyDataChanged } from '../services/DataRefreshBus';
 import { TextModifier, uiMaterial } from '@kit.ArkUI';
 import { promptAction, router } from '@kit.ArkUI';
-import { vibrator, sensor } from '@kit.SensorServiceKit';
+import { vibrator } from '@kit.SensorServiceKit';
 import { pasteboard, emitter } from '@kit.BasicServicesKit';
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { picker, fileIo } from '@kit.CoreFileKit';
@@ -153,18 +153,6 @@ struct Index {
       this.showLockOverlay();
     }
   };
-  // ===== 摇一摇（加速度计订阅/退订链）=====
-  @Local lastShakeTime: number = 0;
-  private shakeCallback: (data: sensor.AccelerometerResponse) => void = (data: sensor.AccelerometerResponse): void => {
-    const mag: number = Math.sqrt(data.x * data.x + data.y * data.y + data.z * data.z);
-    const nowTs: number = Date.now();
-    if (mag > 22 && nowTs - this.lastShakeTime > 3000) {
-      this.lastShakeTime = nowTs;
-      this.injectText = '';
-      promptAction.showToast({ message: '已刷新数据' });
-      this.refreshData();
-    }
-  };
   private colorSubscribed: boolean = false;
   /**
    * R22-FINAL：明暗档变化事件（系统深浅色切换 / setColorMode 强制切换）。
@@ -234,7 +222,6 @@ struct Index {
     this.subscribeLockEvent();
     // 冷启动时 Ability 的前台回调可能早于本页挂载，这里补消费一次 pending 标记
     this.checkAppLock();
-    this.startShakeDetect();
     this.subscribeColorMode();
   }
 
@@ -420,24 +407,6 @@ struct Index {
     }
   }
 
-  /** 摇一摇：订阅加速度计（约 200ms 采样），3 秒冷却，触发后清空输入并刷新数据 */
-  private startShakeDetect(): void {
-    try {
-      sensor.on(sensor.SensorId.ACCELEROMETER, this.shakeCallback, { interval: 200000 });
-    } catch (error) {
-      console.error('shake sensor unavailable: ' + String(error));
-    }
-  }
-
-  /** 页面销毁退订加速度计，避免悬挂回调 */
-  private stopShakeDetect(): void {
-    try {
-      sensor.off(sensor.SensorId.ACCELEROMETER, this.shakeCallback);
-    } catch (error) {
-      console.error('shake sensor unsubscribe failed: ' + String(error));
-    }
-  }
-
   /**
    * R20-CLIPBOARD-SENSE-001：读取剪贴板并决定是否弹提示卡。
    *
@@ -552,8 +521,7 @@ struct Index {
       this.windowMetricsOff();
       this.windowMetricsOff = undefined;
     }
-    // 退订加速度计与应用锁事件，避免悬挂回调
-    this.stopShakeDetect();
+    // 应用锁事件退订，避免悬挂回调
     // 2.2.0：离开首页时安全停止语音输入（避免麦克风占用）
     if (this.voiceListening) {
       this.voiceService.cancel();
@@ -2225,7 +2193,7 @@ struct Index {
     .alignItems(HorizontalAlign.Start)
   }
 
-  /** 2.2.0 项9：记录方式清单面板（参考橘子记账的多种记账入口，给出本应用可用的 9 种触发方式） */
+  /** 2.2.0 项9：记录方式清单面板（参考橘子记账的多种记账入口，给出本应用可用的 8 种触发方式（已按用户要求移除摇一摇） */
   @Builder
   triggerSheet() {
     Column({ space: 12 }) {

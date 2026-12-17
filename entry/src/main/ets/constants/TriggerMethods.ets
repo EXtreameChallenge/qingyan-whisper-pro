@@ -23,7 +23,7 @@ export interface TriggerMethodInfo {
 }
 
 /**
- * 返回全部触发方式清单（9 条）。
+ * 返回全部触发方式清单（8 条；用户明确不要摇一摇，已移除）。
  * 顺序即面板建议展示顺序。
  */
 export function getTriggerMethods(): TriggerMethodInfo[] {
@@ -54,13 +54,6 @@ export function getTriggerMethods(): TriggerMethodInfo[] {
       name: '系统分享 / 圈选文本',
       desc: '从微信、QQ 长按消息分享，或圈选区域文本后分享到本应用。',
       howTo: '在聊天界面长按消息选择「分享」，或指关节圈选要点后分享到本应用；纯文本随分享通道直接入库。',
-      active: true
-    },
-    {
-      id: 'shake',
-      name: '摇一摇',
-      desc: '摇动手机快速触发记录动作（加速度计，仅本地传感器）。',
-      howTo: '打开本应用后摇动手机，可快速清空输入框并刷新记录；传感器订阅在前台生效，退出页面自动退订。',
       active: true
     },
     {

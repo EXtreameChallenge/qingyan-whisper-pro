@@ -17,15 +17,15 @@
 | ⑥ | 新手引导教程 | 6 步引导页；首启 `setLaunched()` 后 `replaceUrl` 首页；「我的→新手引导教程」带 `from:'settings'` 进入，末页仅 `back()` 不写标记 | `pages/OnboardingPage.ets`、`pages/ProfilePage.ets` |
 | ⑦ | 修复提炼显示原文 | `SmartRefiner`：`normalizeForCompare`/`isLikelyCopy`/`refineTitle`/`refineSummary`；规则与 API 两路兜底；落库 summary 保证非空且非照搬；移除单句 summary 置空旧逻辑；TODO 不再因 actionItem 空丢弃 | `ai/SmartRefiner.ets`、`ai/AIExtractService.ets` |
 | ⑧ | 实体解析扩类别 | 规则 12 类：`datetime/location/person/org/course/money/phone/email/url/file/activity/item`，与端侧 NLP 映射合并去重；模型新增 `entities` 字段；DB_VERSION 9→10 幂等补列；待办详情「更多信息」标签渲染 | `ai/EntityExtractor.ets`、`models/IntelligenceItem.ets`、`database/DatabaseHelper.ets`、`database/IntelligenceDao.ets`、`services/OnDeviceNlpService.ets`、`pages/TodoDetail.ets` |
-| ⑨ | 多种触发记录消息 | 9 条 `TriggerMethods`（其中语音/通知按钮为可用态）；3 个桌面快捷方式（记一条/看待办/看日历）；通知按钮「记一条」；服务卡片「＋记一条」；EntryAbility 路由 `shortcutAction`/`openImport`/`share` 拆条入库 | `constants/TriggerMethods.ets`、`shortcuts_config.json`、`entryability/EntryAbility.ets`、`services/ContinuationStateService.ets`、`services/NotificationPushService.ets`、`widget/pages/WidgetCard.ets`、`pages/Index.ets` |
+| ⑨ | 多种触发记录消息 | 8 条 `TriggerMethods`（含语音/通知按钮；**摇一摇已按用户要求移除，同步移除 `ohos.permission.ACCELEROMETER`**）；3 个桌面快捷方式（记一条/看待办/看日历）；通知按钮「记一条」；服务卡片「＋记一条」；EntryAbility 路由 `shortcutAction`/`openImport`/`share` 拆条入库 | `constants/TriggerMethods.ets`、`shortcuts_config.json`、`entryability/EntryAbility.ets`、`services/ContinuationStateService.ets`、`services/NotificationPushService.ets`、`widget/pages/WidgetCard.ets`、`pages/Index.ets`、`module.json5` |
 | ⑩ | 待办提醒/日历/闹钟 | `ReminderService`（CALENDAR/ALARM 代理提醒、通知开关检查、取消/查询、Preferences `reminder_store`）；`CalendarLinkService`（读写日历、移除、导出 .ics、`calendar_store`）；`TodoRemindBar` 四按钮接入待办详情；首页导入的新 TODO 自动 `scheduleForTodo`；权限 `PUBLISH_AGENT_REMINDER`/`READ_CALENDAR`/`WRITE_CALENDAR` | `services/ReminderService.ets`、`services/CalendarLinkService.ets`、`components/TodoRemindBar.ets`、`pages/TodoDetail.ets`、`pages/Index.ets`、`module.json5`、`string.json` |
 | ⑪ | Dock 毛玻璃与沉浸光感 | `Tabs.barFloatingStyle` 全量参数：`barWidth{mediumBarWidth:560,largeBarWidth:720}`、`barSideMargin:24`、`barBottomMargin:dockBottom()`、`adaptToHandedness:true`、`maskColor:Transparent`、`maskHeight:120`、`systemMaterial:ImmersiveMaterial{THIN, materialColor, colorInvert:false, applyShadow:true, interactive:true, lightEffect:{color:accent}}`；grain 透明度随主题 `isDark ? 0.02 : 0.04` | `pages/Index.ets` |
 
 ## 二、证据
 
 - 构建：`hvigorw assembleHap --mode module -p product=default -p buildMode=debug --no-daemon`
-  - 日志：`.workbuddy/build-220-3.log` → `BUILD SUCCESSFUL in 51 s 731 ms`（前两次 `.workbuddy/build-220-1.log` 失败、`.workbuddy/build-220-2.log` 成功；220-3 含 `MessageSplitter` 纯多行修复）
-  - 产物：`entry/build/default/outputs/default/entry-default-unsigned.hap`（7,700,789 字节，未签名）
+  - 日志：`.workbuddy/build-220-4-noshake.log` → `BUILD SUCCESSFUL in 27 s 952 ms`（最终版：删摇一摇+ACCELEROMETER 后）；前序：`.workbuddy/build-220-3.log`（含 MessageSplitter 纯多行修复）、`.workbuddy/build-220-2.log`（首次成功）、`.workbuddy/build-220-1.log`（失败：ReminderService 两处未类型化字面量，已修）
+  - 产物：`entry/build/default/outputs/default/entry-default-unsigned.hap`（7,696,964 字节，未签名，SHA-256 `63521B694762929BA024FE5B0611692B3BED7EA23BC428C1483CAF3D6520ABE5`）
 - 纯函数自测：
   - `MessageSplitter`：`.workbuddy/design-1217/selftest/test-split.mts` 8 组样例（头部解析、纯多行每行一条、项目符号剥离、续行追加）通过
   - `SmartRefiner`/`EntityExtractor`：`.workbuddy/design-1217/w2-refine-replica.mjs` 5 组样例通过

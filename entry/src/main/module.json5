@@ -93,15 +93,7 @@
     ],
     "requestPermissions": [
       // [STORE-RELEASE v1.11.3] 上架版为纯单机应用：移除 INTERNET 权限，运行期不发起任何联网请求。
-      // [Pro 第一批回补] 恢复摇一摇加速度计（仅本地传感器，无联网）。
-      {
-        "name": "ohos.permission.ACCELEROMETER",
-        "reason": "$string:permission_vibrate_reason",
-        "usedScene": {
-          "abilities": ["EntryAbility"],
-          "when": "inuse"
-        }
-      },
+      // 2.2.0 起按用户要求移除摇一摇与 ohos.permission.ACCELEROMETER。
       {
         "name": "ohos.permission.VIBRATE",
         "reason": "$string:permission_vibrate_reason",
