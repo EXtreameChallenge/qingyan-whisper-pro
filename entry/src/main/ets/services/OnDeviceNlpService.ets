@@ -93,8 +93,11 @@ export class OnDeviceNlpService {
       return empty;
     }
     try {
+      // R3 §5.1：在 DATETIME/NAME/LOCATION/PHONE_NO 基础上补 EMAIL/URL；
+      // 端侧能力不可用或单类识别失败时，外层 analyze 仍按 available 降级，不影响规则主链路。
       const config: textProcessing.EntityConfig = {
-        entityTypes: [EntityType.DATETIME, EntityType.NAME, EntityType.LOCATION, EntityType.PHONE_NO]
+        entityTypes: [EntityType.DATETIME, EntityType.NAME, EntityType.LOCATION,
+          EntityType.PHONE_NO, EntityType.EMAIL, EntityType.URL]
       };
       const rawEntities = await textProcessing.getEntity(input, config);
       const entities: NlpEntity[] = rawEntities.map((item: textProcessing.Entity): NlpEntity => ({

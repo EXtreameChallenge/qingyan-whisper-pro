@@ -32,6 +32,13 @@
         "startWindowBackground": "$color:start_window_background",
         "startWindow": "$profile:start_window",
         "exported": true,
+        // 2.2.0：静态桌面快捷方式（记一条 / 待办 / 日历），长按桌面图标直达
+        "metadata": [
+          {
+            "name": "ohos.ability.shortcuts",
+            "resource": "$profile:shortcuts_config"
+          }
+        ],
         // TASK-COMP-TECH-ENHANCE-001：跨端迁移（应用接续）
         "continuable": true,
         // 仅与本应用同 continueType 的对端设备可承接迁移
@@ -107,6 +114,36 @@
       {
         "name": "ohos.permission.ACCESS_BIOMETRIC",
         "reason": "$string:permission_biometric_reason",
+        "usedScene": {
+          "abilities": ["EntryAbility"],
+          "when": "inuse"
+        }
+      },
+      // 2.2.0 小艺语音输入（CoreSpeechKit 端侧离线识别）：仅用户点击麦克风时录音，音频不在本机留存。
+      {
+        "name": "ohos.permission.MICROPHONE",
+        "reason": "$string:permission_microphone_reason",
+        "usedScene": {
+          "abilities": ["EntryAbility"],
+          "when": "inuse"
+        }
+      },
+      // 2.2.0 待办主动提醒（代理提醒，system_grant，normal 级，安装即授予）。
+      {
+        "name": "ohos.permission.PUBLISH_AGENT_REMINDER"
+      },
+      // 2.2.0 链接系统日历：把待办写成日程并设置提醒（user_grant，运行时弹窗申请）。
+      {
+        "name": "ohos.permission.READ_CALENDAR",
+        "reason": "$string:permission_calendar_read_reason",
+        "usedScene": {
+          "abilities": ["EntryAbility"],
+          "when": "inuse"
+        }
+      },
+      {
+        "name": "ohos.permission.WRITE_CALENDAR",
+        "reason": "$string:permission_calendar_write_reason",
         "usedScene": {
           "abilities": ["EntryAbility"],
           "when": "inuse"

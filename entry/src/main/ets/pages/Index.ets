@@ -31,6 +31,11 @@ import { WindowMetricsService, WindowMetrics } from '../services/WindowMetricsSe
 import { EmptyState } from '../components/EmptyState';
 import { WideNavigationRail } from '../components/WideNavigationRail';
 import { TodoDetail } from './TodoDetail';
+import { splitMessages, SplitMessage } from '../utils/MessageSplitter';
+import { getTriggerMethods, TriggerMethodInfo } from '../constants/TriggerMethods';
+import { VoiceInputService } from '../services/VoiceInputService';
+import { InsightShareService } from '../services/InsightShareService';
+import { ReminderService } from '../services/ReminderService';
 
 /**
  * R22-FINAL 合规裁决：场景一（AI 提炼进度）实况窗推送开关，默认【关闭】。
@@ -84,6 +89,16 @@ struct Index {
   @Local injectText: string = '';
   /** R36：首页「手动导入群消息」半模态面板开关（入口卡片点开） */
   @Local showImportSheet: boolean = false;
+  /** 2.2.0 项5：一次粘贴多条消息 → 拆条预览确认（≥2 条时非空） */
+  @Local batchMessages: SplitMessage[] = [];
+  @Local batchSelected: boolean[] = [];
+  /** 2.2.0 项9：记录方式清单面板开关 */
+  @Local showTriggerSheet: boolean = false;
+  @Local triggerMethods: TriggerMethodInfo[] = getTriggerMethods();
+  /** 2.2.0 项4：小艺语音输入录音中标记 */
+  @Local voiceListening: boolean = false;
+  private voiceService: VoiceInputService = VoiceInputService.getInstance();
+  private insightShare: InsightShareService = InsightShareService.getInstance();
   @Local themeMode: string = 'system'; // C18：system / light / dark
   @Local isClearing: boolean = false;
   // R19 画报区：问候语/日期/摘要均在 aboutToAppear + onPageShow + 数据刷新后重算
@@ -539,6 +554,11 @@ struct Index {
     }
     // 退订加速度计与应用锁事件，避免悬挂回调
     this.stopShakeDetect();
+    // 2.2.0：离开首页时安全停止语音输入（避免麦克风占用）
+    if (this.voiceListening) {
+      this.voiceService.cancel();
+      this.voiceListening = false;
+    }
     if (this.lockSubscribed) {
       try {
         emitter.off(APP_LOCK_EVENT_ID, this.lockEventCallback);
@@ -558,6 +578,12 @@ struct Index {
     this.refreshColorMode();
     // R25：兜底重测窗口几何（横竖屏切换 / 折叠屏展开 / 分屏调整后安全区会变）
     this.applyWindowMetrics();
+    // 2.2.0 多种触发记录方式：桌面快捷方式「记一条消息」/ 卡片「＋记一条」/ 通知栏按钮
+    // 拉起首页时自动打开导入面板（一次性消费，避免每次进首页都弹）
+    if (ContinuationStateService.getInstance().consumeOpenImportRequest()) {
+      this.currentTab = 0;
+      this.showImportSheet = true;
+    }
   }
 
   async checkMorningBrief(): Promise<void> {
@@ -952,21 +978,143 @@ struct Index {
     }
   }
 
-  /** 手动注入：与自动通知共用同一条去重 -> 入库 -> 提炼链路 */
+  /**
+   * 手动注入：与自动通知共用同一条去重 -> 入库 -> 提炼链路。
+   * 2.2.0 项5：一次粘贴多条消息时先拆条 → 进入预览确认（勾选/合并为一条/取消）；
+   * 单条消息保持原行为，直接入库提炼。
+   */
   async injectTestMessage(): Promise<void> {
     const text = this.injectText.trim();
     if (text.length === 0) {
       promptAction.showToast({ message: '请先粘贴一条群消息' });
       return;
     }
-    // R21-LIVEVIEW：提炼开始 → 尝试起实况窗。
-    // 起不来（模拟器 / 无权益 / 服务未开启）就静默降级为页面内进度条，
-    // 业务链路不受任何影响——这是本轮"不可崩溃、优雅降级"的核心。
-    // R22-FINAL 合规裁决：LV_SCENE1_PUSH_ENABLED 默认 false——场景一无官方
-    // EVENT 对应、AGC 权益大概率被拒，直接走页内降级进度条，不再推送实况窗。
     if (this.lvActive) {
       return;
     }
+    let parts: SplitMessage[] = [];
+    try {
+      parts = splitMessages(text);
+    } catch (error) {
+      parts = [];
+    }
+    if (parts.length >= 2) {
+      const selected: boolean[] = [];
+      for (let i = 0; i < parts.length; i++) {
+        selected.push(true);
+      }
+      this.batchSelected = selected;
+      this.batchMessages = parts;
+      promptAction.showToast({ message: '识别到 ' + parts.length + ' 条消息，请确认后导入' });
+      return;
+    }
+    const single: SplitMessage = parts.length === 1
+      ? parts[0]
+      : { sender: '', time: '', content: text };
+    await this.ingestMessages([single]);
+  }
+
+  /** 2.2.0 项5：预览确认后批量入库（逐条独立 try/catch，单条失败不阻断整批） */
+  async confirmBatchImport(): Promise<void> {
+    if (this.lvActive) {
+      return;
+    }
+    const picked: SplitMessage[] = [];
+    for (let i = 0; i < this.batchMessages.length; i++) {
+      if (i < this.batchSelected.length && this.batchSelected[i]) {
+        picked.push(this.batchMessages[i]);
+      }
+    }
+    if (picked.length === 0) {
+      promptAction.showToast({ message: '请至少勾选一条消息' });
+      return;
+    }
+    this.batchMessages = [];
+    this.batchSelected = [];
+    this.showImportSheet = false;
+    await this.ingestMessages(picked);
+  }
+
+  /** 2.2.0 项5：放弃拆条，把整段原文一条消息导入 */
+  async importAsSingle(): Promise<void> {
+    const text = this.injectText.trim();
+    if (text.length === 0 || this.lvActive) {
+      return;
+    }
+    this.batchMessages = [];
+    this.batchSelected = [];
+    this.showImportSheet = false;
+    await this.ingestMessages([{ sender: '', time: '', content: text }]);
+  }
+
+  /** 2.2.0 项5：预览中移除某一条 */
+  private removeBatchAt(index: number): void {
+    const nextMessages: SplitMessage[] = [];
+    const nextSelected: boolean[] = [];
+    for (let i = 0; i < this.batchMessages.length; i++) {
+      if (i !== index) {
+        nextMessages.push(this.batchMessages[i]);
+        nextSelected.push(i < this.batchSelected.length ? this.batchSelected[i] : true);
+      }
+    }
+    this.batchMessages = nextMessages;
+    this.batchSelected = nextSelected;
+  }
+
+  private toggleBatchAt(index: number): void {
+    const nextSelected: boolean[] = [];
+    for (let i = 0; i < this.batchSelected.length; i++) {
+      nextSelected.push(i === index ? !this.batchSelected[i] : this.batchSelected[i]);
+    }
+    this.batchSelected = nextSelected;
+  }
+
+  /** 2.2.0 项4：小艺语音输入（端侧 ASR）→ 识别文本回填输入框 */
+  async startVoiceInput(): Promise<void> {
+    if (this.voiceListening) {
+      this.voiceService.stop();
+      this.voiceListening = false;
+      return;
+    }
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    if (!ctx) {
+      promptAction.showToast({ message: '无法获取上下文，请重试' });
+      return;
+    }
+    this.voiceListening = true;
+    const started: boolean = await this.voiceService.start(ctx,
+      (text: string, isFinal: boolean): void => {
+        if (text.length > 0) {
+          this.injectText = text;
+          ContinuationStateService.getInstance().setDraftText(text);
+        }
+        if (isFinal) {
+          this.voiceListening = false;
+        }
+      },
+      (state: string, message: string): void => {
+        if (state === 'error') {
+          this.voiceListening = false;
+          promptAction.showToast({ message: '语音输入不可用：' + message });
+        } else if (state === 'stopped') {
+          this.voiceListening = false;
+        }
+      });
+    if (!started) {
+      this.voiceListening = false;
+    } else {
+      promptAction.showToast({ message: '正在听… 说完再点一次结束' });
+    }
+  }
+
+  /** 2.2.0：统一入库链路（单条=原链路；多条=逐条入库并汇总反馈） */
+  private async ingestMessages(messages: SplitMessage[]): Promise<void> {
+    if (this.lvActive) {
+      return;
+    }
+    // R21-LIVEVIEW：提炼开始 → 尝试起实况窗。
+    // 起不来（模拟器 / 无权益 / 服务未开启）就静默降级为页面内进度条。
+    // R22-FINAL 合规裁决：LV_SCENE1_PUSH_ENABLED 默认 false，走页内降级进度条。
     const lv = LiveViewService.getInstance();
     this.lvActive = true;
     this.lvProgress = 0;
@@ -985,21 +1133,70 @@ struct Index {
       }
     }, 100);
 
-    // W5-FIX②b：导入前先记情报条数；提炼后若一条新记录都没产生，给出空态提示，
-    // 而不是提示「已导入并提炼」造成误判。
+    // W5-FIX②b：导入前先记情报条数；提炼后若一条新记录都没产生，给出空态提示。
     const beforeCount: number = await this.intelligenceDao.countAll();
+    let failCount: number = 0;
     try {
-      await this.notificationListener.ingestManual(text, '手动输入', 'manual');
+      for (let i = 0; i < messages.length; i++) {
+        const m: SplitMessage = messages[i];
+        if (m.content.trim().length === 0) {
+          continue;
+        }
+        try {
+          const appName: string = m.sender.length > 0 ? ('手动输入·' + m.sender) : '手动输入';
+          await this.notificationListener.ingestManual(m.content, appName, 'manual', m.sender);
+        } catch (singleError) {
+          failCount++;
+          console.error('Ingest one failed: ' + String(singleError));
+        }
+      }
       this.injectText = '';
       await this.refreshData();
       this.lvProgress = 100;
       const afterCount: number = await this.intelligenceDao.countAll();
-      if (afterCount <= beforeCount) {
+      const added: number = afterCount - beforeCount;
+
+      // 2.2.0 项4：入库后静默共享给小艺建议（平台未登记时内部静默失败，不影响主链路）
+      // 2.2.0 项10：带未来截止时间的新待办 → 自动发布系统代理提醒（失败静默，不阻断导入）
+      try {
+        const newest: IntelligenceItem | null = await this.intelligenceDao.getNewest();
+        const hostCtx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+        if (hostCtx && newest !== null && added > 0) {
+          this.insightShare.shareRecord(hostCtx, {
+            id: newest.id,
+            summary: newest.summary,
+            category: newest.category.toString(),
+            dueTime: newest.dueTime
+          });
+          if (newest.category === IntelligenceCategory.TODO && !newest.isCompleted
+            && newest.dueTime.trim().length > 0) {
+            const remindOp = await ReminderService.getInstance().scheduleForTodo(hostCtx, {
+              todoId: newest.id,
+              title: newest.actionItem.length > 0 ? newest.actionItem : newest.summary,
+              dueTime: newest.dueTime,
+              location: newest.location,
+              summary: newest.summary
+            });
+            if (!remindOp.ok) {
+              console.warn('Auto reminder skipped: ' + remindOp.message);
+            }
+          }
+        }
+      } catch (postError) {
+        console.warn('Post-ingest side effects skipped: ' + String(postError));
+      }
+
+      if (messages.length > 1) {
+        let summaryMsg: string = '共 ' + messages.length + ' 条，新增入库 ' + added + ' 条';
+        if (failCount > 0) {
+          summaryMsg += '，' + failCount + ' 条失败';
+        }
+        promptAction.showToast({ message: summaryMsg });
+      } else if (afterCount <= beforeCount) {
         // W5-FIX②b：规则链路未提炼出有效待办/情报时，不落空记录并明确空态。
         promptAction.showToast({ message: '未识别到可提炼的待办或情报，可换一段更完整的消息' });
       } else {
         // R23-PART3：按最新一条的 process_source 如实标注规则产物。
-        // W5-FIX②a：本应用为纯单机，提示文案不得出现「网络/联网」字样。
         const degraded: boolean = await this.isLastExtractionRuleBased();
         if (degraded) {
           promptAction.showToast({ message: '已按本地规则提炼' });
@@ -1008,9 +1205,7 @@ struct Index {
         }
       }
     } catch (error) {
-      // W5-FIX②a：纯单机链路，错误提示不再区分/猜测网络类原因。
       promptAction.showToast({ message: '导入失败，请重试' });
-      // ENG-005：保留底层真实错误原因，避免 JSON.stringify(Error) 输出 {}
       console.error('Inject failed: ' + String(error));
     } finally {
       clearInterval(ticker);
@@ -1144,6 +1339,10 @@ struct Index {
         .scrollable(false)
         .animationDuration(0)
         .barFloatingStyle({
+          // 2.2.0 Dock 全功能材质：官方 FloatingTabBarStyle 全量参数（不做残血版）
+          // 断点宽度：小屏自适应撑满留白，中/大屏收成胶囊（0/未设 = 跟随默认）
+          barWidth: { mediumBarWidth: 560, largeBarWidth: 720 },
+          barSideMargin: 24,
           // 底距沿用 R25 的实测避让值（安全区 + 12vp），不再写死 24
           barBottomMargin: this.dockBottom(),
           // 宽屏/折叠屏展开时，胶囊跟随握持手靠左或靠右
@@ -1151,12 +1350,18 @@ struct Index {
           // 悬浮样式默认会在胶囊上方叠一条 #CCF1F3F5 的纵向渐隐蒙层。
           // R29 已经因为同样的色差删过自绘渐隐遮罩，这里直接置透明，避免色带回归。
           maskColor: Color.Transparent,
+          maskHeight: 120,
           // 背板材质：官方沉浸光感。THIN = 通透玻璃，能看见底下内容透上来。
+          // 全功能参数：材质赋色（低 alpha 主题紫，纯不透明会遮挡滤镜故必须带透明）+
+          // 阴影 + 交互 + 光感反馈跟随主题强调色（高/中算力可见，低算力自动降级）。
+          // colorInvert 保持 false：图标/文字走手动双态资源对，硬编码白色不参与自动反色。
           systemMaterial: new uiMaterial.ImmersiveMaterial({
             style: uiMaterial.ImmersiveStyle.THIN,
+            materialColor: this.isDark ? '#26C99BE8' : '#1A6D28A6',
+            colorInvert: false,
             applyShadow: true,
             interactive: true,
-            lightEffect: { color: Color.White }
+            lightEffect: { color: this.tone.accent }
           })
         })
         .onChange((index: number) => {
@@ -1186,12 +1391,13 @@ struct Index {
     // 状态栏的时间/电量下面，看起来像被切掉一半。
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
 
-      // 微纹理：128x128 固定尺寸平铺，禁止拉伸；透明度 0.04 消除塑料感
+      // 微纹理：128x128 固定尺寸平铺，禁止拉伸；透明度 0.04 消除塑料感。
+      // 2.2.0：深色档降到 0.02，避免灰噪点叠加在紫黑底上放大"抹布感"。
       Image($r('app.media.grain'))
         .width('100%')
         .height('100%')
         .objectRepeat(ImageRepeat.XY)
-        .opacity(0.04)
+        .opacity(this.isDark ? 0.02 : 0.04)
         .hitTestBehavior(HitTestMode.Transparent)
 
       // R20 缺口三：剪贴板浮动提示卡（悬浮于底部胶囊之上，不遮挡输入区）
@@ -1831,7 +2037,7 @@ struct Index {
       .width('100%')
       .alignItems(VerticalAlign.Center)
 
-      Text('把群里的整段消息粘进来，按本地规则提炼出待办、截止时间、地点和人名。')
+      Text('把群里的整段消息粘进来，按本地规则提炼出待办、截止时间、地点和人名。一次粘贴多条（聊天记录/每行一条）会自动拆条预览。')
         .fontFamily(Typography.SANS_FAMILY)
         .fontSize(12)
         .fontColor($r('app.color.color_text_tertiary'))
@@ -1856,10 +2062,124 @@ struct Index {
         .onChange((value: string) => {
           this.injectText = value;
           ContinuationStateService.getInstance().setDraftText(value);
+          // 手动修改输入内容后，旧的多条预览作废，需重新点确认提炼
+          if (this.batchMessages.length > 0) {
+            this.batchMessages = [];
+            this.batchSelected = [];
+          }
         })
 
+      // 2.2.0 项4：小艺语音输入（端侧 ASR）+ 项9：记录方式入口
+      Row({ space: 10 }) {
+        Text(this.voiceListening ? '■ 停止语音' : '🎤 语音输入')
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(13)
+          .fontWeight(Weight.TITLE)
+          .fontColor(this.voiceListening ? Color.White : this.tone.accent)
+          .textAlign(TextAlign.Center)
+          .layoutWeight(1)
+          .height(38)
+          .backgroundColor(this.voiceListening ? this.tone.accent : this.tone.accentSoft)
+          .borderRadius(Radius.BUTTON)
+          .onClick(() => {
+            this.startVoiceInput();
+          })
+        Text('🧭 更多记录方式')
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(13)
+          .fontColor($r('app.color.color_text_secondary'))
+          .textAlign(TextAlign.Center)
+          .layoutWeight(1)
+          .height(38)
+          .backgroundColor($r('app.color.color_card_sand'))
+          .borderRadius(Radius.BUTTON)
+          .onClick(() => {
+            this.showImportSheet = false;
+            this.showTriggerSheet = true;
+          })
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+
+      // 2.2.0 项5：多条消息预览（勾选/移除/合并为一条）
+      if (this.batchMessages.length > 0) {
+        Column({ space: 8 }) {
+          Row() {
+            Text('识别到 ' + this.batchMessages.length + ' 条消息')
+              .fontFamily(Typography.SANS_FAMILY)
+              .fontSize(13)
+              .fontWeight(Weight.TITLE)
+              .fontColor($r('app.color.color_text_primary'))
+            Blank()
+            Text('取消')
+              .fontFamily(Typography.SANS_FAMILY)
+              .fontSize(12)
+              .fontColor($r('app.color.color_text_secondary'))
+              .padding(4)
+              .onClick(() => {
+                this.batchMessages = [];
+                this.batchSelected = [];
+              })
+          }
+          .width('100%')
+
+          Scroll() {
+            Column({ space: 8 }) {
+              ForEach(this.batchMessages, (msg: SplitMessage, idx: number) => {
+                Row({ space: 10 }) {
+                  Text((idx < this.batchSelected.length && this.batchSelected[idx]) ? '☑' : '☐')
+                    .fontSize(18)
+                    .fontColor(this.tone.accent)
+                    .onClick(() => {
+                      this.toggleBatchAt(idx);
+                    })
+                  Column({ space: 2 }) {
+                    Text(msg.content)
+                      .fontFamily(Typography.SANS_FAMILY)
+                      .fontSize(13)
+                      .fontColor($r('app.color.color_text_primary'))
+                      .maxLines(2)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      .width('100%')
+                    if (msg.sender.length > 0 || msg.time.length > 0) {
+                      Text((msg.sender.length > 0 ? msg.sender : '未知') + (msg.time.length > 0 ? ' · ' + msg.time : ''))
+                        .fontFamily(Typography.SANS_FAMILY)
+                        .fontSize(11)
+                        .fontColor($r('app.color.color_text_tertiary'))
+                        .width('100%')
+                    }
+                  }
+                  .alignItems(HorizontalAlign.Start)
+                  .layoutWeight(1)
+                  Text('✕')
+                    .fontSize(13)
+                    .fontColor($r('app.color.color_text_tertiary'))
+                    .padding(4)
+                    .onClick(() => {
+                      this.removeBatchAt(idx);
+                    })
+                }
+                .width('100%')
+                .padding(10)
+                .backgroundColor($r('app.color.color_input_bg'))
+                .borderRadius(10)
+              }, (msg: SplitMessage, idx: number): string => idx.toString() + '_' + msg.content)
+            }
+            .width('100%')
+          }
+          .width('100%')
+          .height(190)
+          .scrollBar(BarState.Off)
+          .edgeEffect(EdgeEffect.None)
+        }
+        .width('100%')
+        .padding(10)
+        .backgroundColor($r('app.color.color_card_sand'))
+        .borderRadius(12)
+      }
+
       Row({ space: 12 }) {
-        Text('取消')
+        Text(this.batchMessages.length > 0 ? '合并为一条' : '取消')
           .fontFamily(Typography.SANS_FAMILY)
           .fontSize(14)
           .fontColor($r('app.color.color_text_secondary'))
@@ -1869,9 +2189,13 @@ struct Index {
           .backgroundColor($r('app.color.color_card_sand'))
           .borderRadius(Radius.BUTTON)
           .onClick(() => {
-            this.showImportSheet = false;
+            if (this.batchMessages.length > 0) {
+              this.importAsSingle();
+            } else {
+              this.showImportSheet = false;
+            }
           })
-        Text(this.lvActive ? '提炼中…' : '确认提炼')
+        Text(this.lvActive ? '提炼中…' : (this.batchMessages.length > 0 ? '导入所选消息' : '确认提炼'))
           .fontFamily(Typography.SANS_FAMILY)
           .fontSize(14)
           .fontWeight(Weight.TITLE)
@@ -1885,12 +2209,103 @@ struct Index {
             if (this.lvActive) {
               return;
             }
+            if (this.batchMessages.length > 0) {
+              this.confirmBatchImport();
+              return;
+            }
             this.showImportSheet = false;
             this.injectTestMessage();
           })
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
+    }
+    .width('100%')
+    .padding({ left: 20, right: 20, top: 8, bottom: 20 })
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  /** 2.2.0 项9：记录方式清单面板（参考橘子记账的多种记账入口，给出本应用可用的 9 种触发方式） */
+  @Builder
+  triggerSheet() {
+    Column({ space: 12 }) {
+      Row() {
+        Text('记录方式')
+          .fontFamily(Typography.FAMILY)
+          .fontSize(18)
+          .fontWeight(Weight.TITLE)
+          .fontColor($r('app.color.color_text_primary'))
+        Blank()
+        Text('✕')
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(16)
+          .fontColor($r('app.color.color_text_tertiary'))
+          .padding(8)
+          .onClick(() => {
+            this.showTriggerSheet = false;
+          })
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+
+      Scroll() {
+        Column({ space: 10 }) {
+          ForEach(this.triggerMethods, (m: TriggerMethodInfo) => {
+            Column({ space: 3 }) {
+              Row({ space: 8 }) {
+                Text(m.active ? '●' : '○')
+                  .fontSize(10)
+                  .fontColor(m.active ? this.tone.accent : $r('app.color.color_text_tertiary'))
+                Text(m.name)
+                  .fontFamily(Typography.SANS_FAMILY)
+                  .fontSize(14)
+                  .fontWeight(Weight.TITLE)
+                  .fontColor($r('app.color.color_text_primary'))
+                Blank()
+                Text(m.active ? '已提供' : '未提供')
+                  .fontFamily(Typography.SANS_FAMILY)
+                  .fontSize(11)
+                  .fontColor(m.active ? this.tone.accent : $r('app.color.color_text_tertiary'))
+              }
+              .width('100%')
+
+              Text(m.desc)
+                .fontFamily(Typography.SANS_FAMILY)
+                .fontSize(12)
+                .fontColor($r('app.color.color_text_secondary'))
+                .width('100%')
+              Text('怎么用：' + m.howTo)
+                .fontFamily(Typography.SANS_FAMILY)
+                .fontSize(11)
+                .fontColor($r('app.color.color_text_tertiary'))
+                .width('100%')
+            }
+            .width('100%')
+            .padding(12)
+            .backgroundColor($r('app.color.color_input_bg'))
+            .borderRadius(12)
+            .alignItems(HorizontalAlign.Start)
+          }, (m: TriggerMethodInfo): string => m.id)
+        }
+        .width('100%')
+      }
+      .width('100%')
+      .constraintSize({ maxHeight: 420 })
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.None)
+
+      Text('关闭')
+        .fontFamily(Typography.SANS_FAMILY)
+        .fontSize(14)
+        .fontColor($r('app.color.color_text_secondary'))
+        .textAlign(TextAlign.Center)
+        .width('100%')
+        .height(44)
+        .backgroundColor($r('app.color.color_card_sand'))
+        .borderRadius(Radius.BUTTON)
+        .onClick(() => {
+          this.showTriggerSheet = false;
+        })
     }
     .width('100%')
     .padding({ left: 20, right: 20, top: 8, bottom: 20 })
@@ -2051,15 +2466,26 @@ struct Index {
     Stack({ alignContent: Alignment.TopStart }) {
       Column({ space: 10 }) {
         Row() {
-          AppText({
-            content: '导入一条群消息',
-            textSize: FontSize.CARD_TITLE,
-            textWeight: 500,
-            textColor: $r('app.color.color_text_primary'),
-            tracking: Typography.TITLE_TRACKING
-          })
+          Text('导入一条群消息')
+            .fontSize(FontSize.CARD_TITLE)
+            .fontWeight(500)
+            .fontColor($r('app.color.color_text_primary'))
+            .letterSpacing(0)
             .layoutWeight(1)
-          AppText({ content: '粘贴或分享', textSize: FontSize.CAPTION, textColor: $r('app.color.color_text_tertiary') })
+          // 2.2.0：语音输入 + 「更多记录方式」入口（替代原静态文案「粘贴或分享」）
+          Text(this.voiceListening ? '● 正在听…' : '🎤 语音')
+            .fontSize(FontSize.CAPTION)
+            .fontColor(this.voiceListening ? this.tone.accent : $r('app.color.color_text_tertiary'))
+            .padding({ left: 4, right: 4 })
+            .onClick(() => {
+              this.startVoiceInput();
+            })
+          Text('更多方式 ›')
+            .fontSize(FontSize.CAPTION)
+            .fontColor(this.tone.accent)
+            .onClick(() => {
+              this.showTriggerSheet = true;
+            })
         }
         .width('100%')
 
@@ -2134,6 +2560,16 @@ struct Index {
     .backgroundColor(Color.Transparent)
     .shadow(ShadowToken.raised.far)
     .margin({ top: 16, bottom: Spacing.XL })
+    // 2.2.0 项9：记录方式清单半模态
+    .bindSheet(this.showTriggerSheet, this.triggerSheet(), {
+      height: SheetSize.FIT_CONTENT,
+      dragBar: true,
+      showClose: false,
+      backgroundColor: $r('app.color.color_bg_card'),
+      onDisappear: () => {
+        this.showTriggerSheet = false;
+      }
+    })
   }
 
   /** 累计统计提示卡（可关闭）。R19 保留原逻辑与文案口径，仅下移到信息流内。 */

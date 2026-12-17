@@ -43,5 +43,11 @@ export class IntelligenceItem {
   @Trace appName: string = '';
   @Trace sender: string = '';
   @Trace groupName: string = '';
+  /**
+   * 实体 JSON 字符串（R3 §5.3）：EntityItem 数组序列化结果，
+   * 类型含 datetime/location/person/org/course/money/phone/email/url/file/activity/item。
+   * 空实体缺省 '{}'；解析由 EntityExtractor.parseEntities 完成。
+   */
+  @Trace entities: string = '{}';
   @Trace priority: number = 0; // 0=普通, 1=重要
 }

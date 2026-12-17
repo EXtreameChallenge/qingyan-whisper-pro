@@ -1,0 +1,49 @@
+{
+  "shortcuts": [
+    {
+      "shortcutId": "shortcut_record_message",
+      "label": "$string:shortcut_record_label",
+      "icon": "$media:startIcon",
+      "wants": [
+        {
+          "bundleName": "com.notification.intelligence.pro",
+          "moduleName": "entry",
+          "abilityName": "EntryAbility",
+          "parameters": {
+            "shortcutAction": "record"
+          }
+        }
+      ]
+    },
+    {
+      "shortcutId": "shortcut_view_todos",
+      "label": "$string:shortcut_todos_label",
+      "icon": "$media:startIcon",
+      "wants": [
+        {
+          "bundleName": "com.notification.intelligence.pro",
+          "moduleName": "entry",
+          "abilityName": "EntryAbility",
+          "parameters": {
+            "shortcutAction": "todos"
+          }
+        }
+      ]
+    },
+    {
+      "shortcutId": "shortcut_view_calendar",
+      "label": "$string:shortcut_calendar_label",
+      "icon": "$media:startIcon",
+      "wants": [
+        {
+          "bundleName": "com.notification.intelligence.pro",
+          "moduleName": "entry",
+          "abilityName": "EntryAbility",
+          "parameters": {
+            "shortcutAction": "calendar"
+          }
+        }
+      ]
+    }
+  ]
+}

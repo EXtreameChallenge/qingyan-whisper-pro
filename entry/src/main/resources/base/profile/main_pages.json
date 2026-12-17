@@ -9,6 +9,7 @@
     "pages/CalendarPage",
     "pages/PrivacyPolicyPage",
     "pages/ChatPage",
-    "pages/AppLockPassword"
+    "pages/AppLockPassword",
+    "pages/AccountPage"
   ]
 }

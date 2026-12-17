@@ -41,6 +41,15 @@ struct WidgetCard {
     });
   }
 
+  /** 2.2.0 卡片一键记一条：拉起首页并自动弹出导入面板（EntryAbility 识别 openImport=1） */
+  private openRecord(): void {
+    postCardAction(this, {
+      action: 'router',
+      abilityName: 'EntryAbility',
+      params: { targetPage: 'pages/Index', openImport: '1' }
+    });
+  }
+
   /** 卡片内勾选：把待办 id 通过 message 事件交给 FormAbility 落库 */
   private completeHigh(): void {
     if (!this.highId || this.highId.length === 0) {
@@ -119,15 +128,18 @@ struct WidgetCard {
         Text('查看全部')
           .fontSize(10)
           .fontColor($r('app.color.color_primary'))
+          .onClick(() => {
+            this.openTodoPage();
+          })
         Blank()
-        Text('›')
-          .fontSize(12)
+        Text('＋记一条')
+          .fontSize(10)
           .fontColor($r('app.color.color_primary'))
+          .onClick(() => {
+            this.openRecord();
+          })
       }
       .width('100%')
-      .onClick(() => {
-        this.openTodoPage();
-      })
     }
     .width('100%')
     .height('100%')
@@ -187,15 +199,21 @@ struct WidgetCard {
           .fontSize(11)
           .fontColor($r('app.color.color_primary'))
         Blank()
-        Text('›')
+        Text('＋ 记一条')
+          .fontSize(11)
+          .fontColor($r('app.color.color_primary'))
+          .onClick(() => {
+            this.openRecord();
+          })
+        Text(' ›')
           .fontSize(13)
           .fontColor($r('app.color.color_primary'))
+          .onClick(() => {
+            this.openTodoPage();
+          })
       }
       .width('100%')
       .padding({ top: 4 })
-      .onClick(() => {
-        this.openTodoPage();
-      })
     }
     .width('100%')
     .height('100%')

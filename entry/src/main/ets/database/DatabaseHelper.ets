@@ -6,7 +6,8 @@ const DOMAIN = 0x0001;
 const TAG = 'DatabaseHelper';
 const DB_NAME = 'notification_intelligence.db';
 // R39：8 → 9，新增 intelligence_item.is_demo（演示数据标记列）
-const DB_VERSION = 9;
+// R3-§5.3：9 → 10，新增 intelligence_item.entities（实体 JSON 列，DEFAULT '{}'）
+const DB_VERSION = 10;
 
 /**
  * 期望的表结构（不含自增主键 id）。ENG-005：迁移改为按 PRAGMA table_info 的
@@ -54,6 +55,8 @@ const REQUIRED_COLUMNS: ColumnSpec[] = [
   // 真实链路写入一律为 0（DAO 不写该列，走列默认值），因此清除演示数据永远不会
   // 误删用户真实情报。老库由 upgradeIfNeeded 逐列 ALTER 补齐（幂等）。
   { table: 'intelligence_item', column: 'is_demo', definition: 'INTEGER DEFAULT 0' },
+  // R3 §5.3：实体 JSON 列。规则 + 端侧 NLP 合并去重后序列化；老库逐列 ALTER 补齐（幂等）。
+  { table: 'intelligence_item', column: 'entities', definition: "TEXT DEFAULT '{}'" },
   // R24：AI 助理聊天记录。会话维度用 session_id，当前单会话固定 'default'，
   // 字段先留好，将来做多会话不必再迁移。
   { table: 'chat_message', column: 'session_id', definition: "TEXT NOT NULL DEFAULT 'default'" },
@@ -189,6 +192,7 @@ export class DatabaseHelper {
         group_name TEXT,
         priority INTEGER DEFAULT 0,
         is_demo INTEGER DEFAULT 0,
+        entities TEXT DEFAULT '{}',
         FOREIGN KEY (notification_id) REFERENCES notification_item(id)
       )
     `;

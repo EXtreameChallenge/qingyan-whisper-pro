@@ -255,13 +255,7 @@ export interface ThemePalette {
 }
 
 export class Themes {
-  /**
-   * 品牌紫（#6D28A6）。
-   *
-   * 历史沿革：R21 曾以 Hearthly 品牌绿 #10B981 为默认，并叠加三套可选色板；
-   * R36 收口为唯一强调色；W6/W7（2026-12-09）品牌视觉统一为图标同源紫色系。
-   * 深色档 accent 提亮到 #C084D8，保证在深底上仍可读且不刺眼。
-   */
+  /** T1 品牌紫（默认）。深色档 accent 提亮到 #C99BE8，保证深底可读且不刺眼。 */
   static readonly HEARTHLY: ThemePalette = {
     id: 'hearthly',
     label: '品牌紫',
@@ -270,21 +264,84 @@ export class Themes {
       gradientTop: '#FFFFFF', gradientMid: '#F7F1FB', gradientBottom: '#F5F0FA', glow: '#6D28A6'
     },
     dark: {
-      accent: '#C084D8', accentSoft: '#2A1B33',
-      gradientTop: '#1B1428', gradientMid: '#171122', gradientBottom: '#120D1B', glow: '#C084D8'
+      accent: '#C99BE8', accentSoft: '#2A1F36',
+      gradientTop: '#1B1428', gradientMid: '#171122', gradientBottom: '#120D1B', glow: '#C99BE8'
     }
   };
 
-  /**
-   * R36 品牌收口：主题预设只保留一种强调色。
-   *
-   * 用户 2026-11-17 明确红线——「全局严禁出现系统蓝、默认绿，强调色只能是品牌主色」。
-   * 原先并存 OCEAN(#3B70F3 蓝) / SUNSET(#C75C25) / FOREST(#206E53 绿) 三个预设，
-   * 只要持久化的 preset_id 停在其中之一，全 App 的 CTA、Dock 选中块、分类胶囊就会成片变蓝/变绿
-   * （用户截图里的"系统蓝泛滥"就是这么来的，并非写死了 Color.Blue）。
-   * 因此这里**删除三套色板**，其余页面仍统一走 themeAccent 机制，深浅色由 tone() 负责。
-   */
-  static readonly ALL: ThemePalette[] = [Themes.HEARTHLY];
+  /** T2 薰衣草紫 */
+  static readonly LAVENDER: ThemePalette = {
+    id: 'lavender',
+    label: '薰衣草紫',
+    light: {
+      accent: '#7C5CC4', accentSoft: '#EFEAF9',
+      gradientTop: '#FFFFFF', gradientMid: '#F5F2FC', gradientBottom: '#F1EDFA', glow: '#7C5CC4'
+    },
+    dark: {
+      accent: '#BFA3EE', accentSoft: '#262038',
+      gradientTop: '#16131F', gradientMid: '#13101A', gradientBottom: '#0F0D15', glow: '#BFA3EE'
+    }
+  };
+
+  /** T3 葡萄深紫 */
+  static readonly GRAPE: ThemePalette = {
+    id: 'grape',
+    label: '葡萄深紫',
+    light: {
+      accent: '#5B3A8E', accentSoft: '#ECE6F6',
+      gradientTop: '#FFFFFF', gradientMid: '#F3EFFA', gradientBottom: '#F0EBF7', glow: '#5B3A8E'
+    },
+    dark: {
+      accent: '#B08CDD', accentSoft: '#241D33',
+      gradientTop: '#15121C', gradientMid: '#120F18', gradientBottom: '#0E0C13', glow: '#B08CDD'
+    }
+  };
+
+  /** T4 樱粉紫 */
+  static readonly SAKURA: ThemePalette = {
+    id: 'sakura',
+    label: '樱粉紫',
+    light: {
+      accent: '#A8559F', accentSoft: '#F6EAF4',
+      gradientTop: '#FFFFFF', gradientMid: '#FBF3F9', gradientBottom: '#F8EFF6', glow: '#A8559F'
+    },
+    dark: {
+      accent: '#E2A6D8', accentSoft: '#33222F',
+      gradientTop: '#1D131A', gradientMid: '#181016', gradientBottom: '#130D11', glow: '#E2A6D8'
+    }
+  };
+
+  /** T5 雾蓝紫（长春花蓝） */
+  static readonly MIST: ThemePalette = {
+    id: 'mist',
+    label: '雾蓝紫',
+    light: {
+      accent: '#5B6FB0', accentSoft: '#EAEFF8',
+      gradientTop: '#FFFFFF', gradientMid: '#F3F6FC', gradientBottom: '#EFF3FA', glow: '#5B6FB0'
+    },
+    dark: {
+      accent: '#9DB4EA', accentSoft: '#1E2436',
+      gradientTop: '#12141C', gradientMid: '#101218', gradientBottom: '#0D0F13', glow: '#9DB4EA'
+    }
+  };
+
+  /** T6 赤陶暖紫（Mauve Clay） */
+  static readonly CLAY: ThemePalette = {
+    id: 'clay',
+    label: '赤陶暖紫',
+    light: {
+      accent: '#9A5A72', accentSoft: '#F5ECEF',
+      gradientTop: '#FFFFFF', gradientMid: '#FAF3F5', gradientBottom: '#F7EFF1', glow: '#9A5A72'
+    },
+    dark: {
+      accent: '#D9A0B6', accentSoft: '#2E2026',
+      gradientTop: '#191215', gradientMid: '#150F11', gradientBottom: '#110C0E', glow: '#D9A0B6'
+    }
+  };
+
+  static readonly ALL: ThemePalette[] = [
+    Themes.HEARTHLY, Themes.LAVENDER, Themes.GRAPE, Themes.SAKURA, Themes.MIST, Themes.CLAY
+  ];
   static readonly DEFAULT_ID: string = 'hearthly';
 
   /** 按 id 取主题；未知 id 一律回落默认（不抛错，避免脏配置让首页白屏） */

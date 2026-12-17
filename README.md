@@ -9,7 +9,7 @@
 [![HarmonyOS NEXT](https://img.shields.io/badge/HarmonyOS%20NEXT-API%2026-1f6feb?style=flat-square)](https://developer.huawei.com/consumer/cn/)
 [![ArkTS](https://img.shields.io/badge/ArkTS-ArkUI-00b4d8?style=flat-square)](https://developer.huawei.com/consumer/cn/arkts/)
 [![Stage Model](https://img.shields.io/badge/Stage%20Model-AbilityKit-6a4c93?style=flat-square)](#-目录结构)
-[![Version](https://img.shields.io/badge/version-2.1.0%20(2100000)-success?style=flat-square)](#-版本与基线)
+[![Version](https://img.shields.io/badge/version-2.2.0%20(2200000)-success?style=flat-square)](#-版本与基线)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](#-许可证)
 
 </div>
@@ -40,9 +40,10 @@ Whisper Pro 是「群聊通知智能整理」应用的 **Pro 分叉仓**，定�
 
 - 应用显示名：**Whisper Pro**（不含"轻言"字样）
 - 包名（bundleName）：`com.notification.intelligence.pro`
-- 版本线：**2.1.4**（versionCode `2100004`）
+- 版本线：**2.2.0**（versionCode `2200000`）
 - 开源仓库：`qingyan-whisper-pro`，组织 **EXtreameChallenge**，同步镜像 GitHub / Gitee / GitCode 三平台
-- 默认架构：**纯单机**——无 `INTERNET` 权限，通知与情报数据仅存本机
+- 默认架构：**纯单机**——无 `INTERNET` 权限，通知与情报数据仅存本机（仅可选语音转写调用系统语音引擎，失败可降级）
+- 2.2.0 更新（11 项）：深色中性紫黑重绘 + 6 套主题；本地账号登录/注册；语音输入/朗读/分享（小艺多维度）；一次粘贴多条消息预览拆分；6 步新手引导；提炼防照搬原文；实体解析扩至 12 类；9 种记录消息触发方式（快捷方式/通知按钮/服务卡片等）；待办提醒/日历/每日闹钟/.ics；Dock 毛玻璃与沉浸光感参数补全。详见 `docs/CHANGELOG-2.2.0.md`
 
 ---
 

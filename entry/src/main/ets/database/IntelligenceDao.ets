@@ -49,7 +49,9 @@ export class IntelligenceDao {
         'app_name': item.appName,
         'sender': item.sender,
         'group_name': item.groupName,
-        'priority': item.priority
+        'priority': item.priority,
+        // R3 §5.3：实体 JSON 列。老库该列由 DatabaseHelper 迁移补齐（DEFAULT '{}'）。
+        'entities': item.entities
       };
       const rowId = await store.insert('intelligence_item', valueBucket);
       if (rowId <= 0) {
@@ -499,6 +501,9 @@ export class IntelligenceDao {
     item.sender = result.getString(result.getColumnIndex('sender'));
     item.groupName = result.getString(result.getColumnIndex('group_name'));
     item.priority = result.getLong(result.getColumnIndex('priority'));
+    // R3 §5.3：实体 JSON。老库未迁移或缺省值按 '{}' 兜底，解析由上层 parseEntities 完成。
+    const entitiesRaw: string = this.safeString(result, 'entities');
+    item.entities = entitiesRaw.length === 0 ? '{}' : entitiesRaw;
     return item;
   }
 }

@@ -2,7 +2,7 @@
   "color": [
     {
       "name": "start_window_background",
-      "value": "#17122B"
+      "value": "#FAF8FC"
     },
     {
       "name": "color_primary",
@@ -10,19 +10,19 @@
     },
     {
       "name": "color_text_primary",
-      "value": "#111827"
+      "value": "#17131F"
     },
     {
       "name": "color_text_secondary",
-      "value": "#4B5563"
+      "value": "#57505F"
     },
     {
       "name": "color_text_tertiary",
-      "value": "#9CA3AF"
+      "value": "#847D8F"
     },
     {
       "name": "color_bg_page",
-      "value": "#FAF7F2"
+      "value": "#FAF8FC"
     },
     {
       "name": "color_bg_card",
@@ -30,7 +30,7 @@
     },
     {
       "name": "color_divider",
-      "value": "#E5E5E5"
+      "value": "#E7E1EC"
     },
     {
       "name": "color_todo_accent",
@@ -58,35 +58,35 @@
     },
     {
       "name": "color_tag_other",
-      "value": "#B0BEC5"
+      "value": "#847D8F"
     },
     {
       "name": "color_badge_morning",
-      "value": "#E8F5E9"
+      "value": "#F1EDF6"
     },
     {
       "name": "color_badge_permission",
-      "value": "#FFF3E0"
+      "value": "#F3EFF8"
     },
     {
       "name": "color_skeleton",
-      "value": "#E5E5E5"
+      "value": "#EBE4F2"
     },
     {
       "name": "color_skeleton_secondary",
-      "value": "#EEEEEE"
+      "value": "#F3EFF8"
     },
     {
       "name": "color_stroke",
-      "value": "#E8EDE8"
+      "value": "#E7E1EC"
     },
     {
       "name": "color_disabled",
-      "value": "#CCCCCC"
+      "value": "#D6D0DC"
     },
     {
       "name": "color_input_bg",
-      "value": "#F2F5F2"
+      "value": "#F3EFF8"
     },
     {
       "name": "color_tag_mention_bg",
@@ -114,11 +114,11 @@
     },
     {
       "name": "color_tag_other_bg",
-      "value": "#EEF2F4"
+      "value": "#F3EFF8"
     },
     {
       "name": "color_tag_other_text",
-      "value": "#54636B"
+      "value": "#57505F"
     },
     {
       "name": "color_shadow_card",
@@ -150,11 +150,11 @@
     },
     {
       "name": "color_surface_level0",
-      "value": "#FAF7F2"
+      "value": "#FAF8FC"
     },
     {
       "name": "color_surface_level1",
-      "value": "#FBFCFD"
+      "value": "#FFFFFF"
     },
     {
       "name": "color_surface_level2",
@@ -190,7 +190,7 @@
     },
     {
       "name": "color_titlebar_glass",
-      "value": "#B3F5F5F7"
+      "value": "#B3F4F0F8"
     },
     {
       "name": "color_topbar_shadow",
@@ -218,11 +218,11 @@
     },
     {
       "name": "color_priority_low",
-      "value": "#A8A29E"
+      "value": "#847D8F"
     },
     {
       "name": "color_dock_inactive",
-      "value": "#8E8E93"
+      "value": "#57505F"
     },
     {
       "name": "color_icon_chip_bg",
@@ -242,15 +242,15 @@
     },
     {
       "name": "color_fade_clear",
-      "value": "#00F4F7F4"
+      "value": "#00FAF8FC"
     },
     {
       "name": "color_fade_mid",
-      "value": "#E6F4F7F4"
+      "value": "#E6FAF8FC"
     },
     {
       "name": "color_fade_opaque",
-      "value": "#FFF4F7F4"
+      "value": "#FFFAF8FC"
     },
     {
       "name": "color_scrim",
@@ -282,7 +282,7 @@
     },
     {
       "name": "color_swipe_neutral_bg",
-      "value": "#F0F0F0"
+      "value": "#F3EFF8"
     },
     {
       "name": "color_card_hairline",
@@ -290,23 +290,23 @@
     },
     {
       "name": "color_card_sand",
-      "value": "#F3EBE0"
+      "value": "#F3EFF8"
     },
     {
       "name": "color_card_sand_selected",
-      "value": "#EFE3D4"
+      "value": "#EBE4F2"
     },
     {
       "name": "color_chat_surface",
-      "value": "#FFFDF9"
+      "value": "#FFFFFF"
     },
     {
       "name": "color_chat_sidebar",
-      "value": "#FAF6F0"
+      "value": "#FAF8FC"
     },
     {
       "name": "color_chat_bubble_ai_text",
-      "value": "#3D2E1F"
+      "value": "#17131F"
     },
     {
       "name": "color_accent_fixed",

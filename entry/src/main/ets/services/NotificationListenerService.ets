@@ -68,7 +68,8 @@ export class NotificationListenerService {
    * 手动注入一条消息（调试/演示/无系统权限时的输入口）。
    * 与自动通知共用同一条去重 → 入库 → 提炼链路。
    */
-  async ingestManual(text: string, appName: string, appBundle: string): Promise<void> {
+  async ingestManual(text: string, appName: string, appBundle: string,
+    senderOverride: string = ''): Promise<void> {
     const item = new NotificationItem();
     // S1：以内容哈希作为去重键（不含时间戳），同一段文本重复导入幂等。
     // 取舍：完全相同的文本在任意时刻再次导入都会被判为重复；这是 C12 期望的语义。
@@ -82,7 +83,7 @@ export class NotificationListenerService {
     item.isProcessed = false;
 
     const parsed = this.parseSenderAndGroup(text);
-    item.sender = parsed.sender;
+    item.sender = senderOverride.length > 0 ? senderOverride : parsed.sender;
     item.groupName = parsed.groupName;
 
     await this.onNotificationReceived(item);

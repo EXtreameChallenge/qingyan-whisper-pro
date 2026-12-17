@@ -9,16 +9,13 @@ const KEY_PRESET: string = 'preset_id';
 /** R21-DS：主题表结构版本。用于一次性迁移，避免老安装继续用旧品牌色。 */
 const KEY_SCHEMA: string = 'schema_ver';
 /**
- * R36：3 → 4。
+ * W1：5 → 6。
  *
- * 为什么必须再迁一次：用户反馈"系统蓝泛滥"。排查结论不是写死了 Color.Blue，
- * 而是**持久化的 preset_id 停在 ocean**（`Themes.OCEAN.accent = #3B70F3`，
- * 就是截图里那条蓝色的分类胶囊 / Dock 选中块 / 虚线导入卡）。
- * schema_ver 已到 3 的安装不会再次迁移，于是永远拿不到 R33 起的品牌紫。
- * 版本 +1 后，所有老安装被强制收口到 HEARTHLY（#6D28A6），
- * 之后用户在「我的 → 个性化」里的选择仍然会被尊重（本迁移只跑一次）。
+ * 主题注册表由单一品牌紫放开为六套（Themes.ALL）。本版本只做一次合法性归一：
+ * 旧安装里持久化的 preset_id 若不在当前注册表内（含历史 ocean/sunset/forest），
+ * 回落到默认主题 hearthly；合法 id 保持不变。迁移只跑一次，之后用户选择照常尊重。
  */
-const SCHEMA_VER: number = 5;
+const SCHEMA_VER: number = 6;
 
 /**
  * R22-FINAL：明暗档变化广播事件号。
@@ -80,14 +77,10 @@ export class ThemeService {
   }
 
   /**
-   * R21-DS 一次性迁移：品牌主色切到 Hearthly 绿。
+   * W1 一次性迁移：把旧 preset_id 归一到当前注册表。
    *
-   * 为什么需要：R21 之前装过 App 的设备，theme_style 里 preset_id 存的是
-   * ocean/sunset/forest 之一。新设计系统的品牌主色是 #10B981，若迁移，
-   * 底部 Dock 选中胶囊、画报强调色会继续是旧的蓝/橙/绿，与新规范不一致。
-   *
-   * 边界：只迁移「旧预设 id」或「空值」，并写入 schema_ver 标记。
-   * 用户在此之后手动选的主题（哪怕又选回深海蓝）不会被覆盖。
+   * 历史安装可能存着 ocean/sunset/forest 等已下线 id，或空值；
+   * 这里只把「不在 Themes.ALL 内」的 id 回落到默认主题，合法选择不覆盖。
    */
   private async migrateIfNeeded(): Promise<void> {
     if (!this.pref) {
@@ -99,12 +92,8 @@ export class ThemeService {
         return;
       }
       const cur: string = await this.pref.get(KEY_PRESET, '') as string;
-      // R36：schema_ver < 5 的安装一律强制回到品牌紫。
-      // 这里覆盖用户此前选过的 ocean 是**有意为之**：该值多半来自旧默认值而非主动选择，
-      // 且用户已明确要求"全局只允许品牌主色"。迁移只跑一次，之后不再干预。
-      if (ver < 5) {
-        await this.pref.put(KEY_PRESET, Themes.DEFAULT_ID);
-      } else if (cur === '' || cur === 'ocean' || cur === 'sunset' || cur === 'forest') {
+      const matched: ThemePalette = Themes.byId(cur);
+      if (cur.length === 0 || matched.id !== cur) {
         await this.pref.put(KEY_PRESET, Themes.DEFAULT_ID);
       }
       await this.pref.put(KEY_SCHEMA, SCHEMA_VER);

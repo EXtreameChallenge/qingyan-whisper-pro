@@ -13,6 +13,7 @@ import { NotificationListenerService } from '../services/NotificationListenerSer
 import { AppLockService, AppLockDecision } from '../services/AppLockService';
 import { LiveViewService } from '../services/LiveViewService';
 import { notifyColorModeChanged } from '../services/ThemeService';
+import { splitMessages, SplitMessage } from '../utils/MessageSplitter';
 
 /**
  * ENG-006：初始化结果聚合。onWindowStageCreate 据此判断"首启状态是否可信"，
@@ -147,13 +148,36 @@ export default class EntryAbility extends UIAbility {
     });
   }
 
-  /** 卡片 postCardAction 传入的 targetPage 白名单校验 */
+  /** 卡片 postCardAction / 快捷方式 / 通知按钮传入的 targetPage 白名单校验（2.2.0 扩展多触发入口） */
   private resolveTargetPage(want: Want): string {
     try {
       const params = want.parameters;
+      const state = ContinuationStateService.getInstance();
+      if (params) {
+        // 2.2.0 静态桌面快捷方式：shortcutAction = record | todos | calendar
+        const shortcutAction = params['shortcutAction'];
+        if (typeof shortcutAction === 'string') {
+          if (shortcutAction === 'record') {
+            state.requestOpenImport();
+            return 'pages/Index';
+          }
+          if (shortcutAction === 'todos') {
+            return 'pages/TodoPage';
+          }
+          if (shortcutAction === 'calendar') {
+            return 'pages/CalendarPage';
+          }
+        }
+        // 2.2.0 卡片「记一条」/ 通知栏按钮：openImport=1 拉起首页并自动打开导入面板
+        const openImport = params['openImport'];
+        if (openImport === '1' || openImport === 1 || openImport === true) {
+          state.requestOpenImport();
+          return 'pages/Index';
+        }
+      }
       const value = params ? params['targetPage'] : undefined;
       if (typeof value === 'string') {
-        if (value === 'pages/TodoPage' || value === 'pages/Index') {
+        if (value === 'pages/TodoPage' || value === 'pages/Index' || value === 'pages/CalendarPage') {
           return value;
         }
       }
@@ -501,10 +525,25 @@ export default class EntryAbility extends UIAbility {
           continue;
         }
         for (const text of texts) {
+          // 2.2.0 项5：分享进来的聊天记录转储一次可能含多条消息，逐条拆开入库
+          let parts: SplitMessage[] = [];
           try {
-            await listener.ingestManual(text, '分享', 'share.ingress');
-          } catch (error) {
-            hilog.error(DOMAIN, TAG, 'Share ingest failed for one entry: %{public}s', String(error));
+            parts = splitMessages(text);
+          } catch (parseError) {
+            hilog.warn(DOMAIN, TAG, 'split shared text failed, fallback to single: %{public}s', String(parseError));
+          }
+          if (parts.length === 0) {
+            parts = [{ sender: '', time: '', content: text }];
+          }
+          for (const part of parts) {
+            if (part.content.length === 0) {
+              continue;
+            }
+            try {
+              await listener.ingestManual(part.content, '分享', 'share.ingress', part.sender);
+            } catch (error) {
+              hilog.error(DOMAIN, TAG, 'Share ingest failed for one entry: %{public}s', String(error));
+            }
           }
         }
       }

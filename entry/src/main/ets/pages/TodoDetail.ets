@@ -8,6 +8,8 @@ import { IntelligenceCategory, IntelligenceItem } from '../models/IntelligenceIt
 import { FontSize, Layout, Radius, ShadowToken, Typography, Weight, getThemeAccent } from '../constants/DesignTokens';
 import { WindowMetricsService } from '../services/WindowMetricsService';
 import { extractJsonArray as sharedExtractJsonArray, stripCodeFence } from '../utils/AiTextSanitizer';
+import { parseEntities, EntityItem } from '../ai/EntityExtractor';
+import { TodoRemindBar } from '../components/TodoRemindBar';
 
 const DOMAIN = 0x0006;
 const TAG = 'TodoDetail';
@@ -69,6 +71,8 @@ export struct TodoDetail {
   @Local taskApp: string = '';
   @Local taskSender: string = '';
   @Local taskGroup: string = '';
+  /** 2.2.0 项8：扩展实体标签（时间/地点/人物/机构/课程/金额/电话/邮箱/链接/文件/活动/物品） */
+  @Local taskEntities: EntityItem[] = [];
   @Local rawExpanded: boolean = false;
   @Local actionBusy: boolean = false;
 
@@ -141,6 +145,7 @@ export struct TodoDetail {
       this.taskSender = item.sender;
       this.taskGroup = item.groupName;
       this.taskNotificationId = item.notificationId;
+      this.taskEntities = parseEntities(item.entities);
       this.loadState = 'ready';
 
       // 溯源区：原文（可选，查不到就整块隐藏）
@@ -471,9 +476,36 @@ export struct TodoDetail {
         this.infoRow($r('sys.symbol.doc_text'), '事件摘要', this.taskSummary)
       }
 
-      // 四个字段全空时给出诚实说明，而不是留一张空卡
+      // 2.2.0 项8：扩大实体解析后的「更多信息」标签（空实体不显示该行）
+      if (this.taskEntities.length > 0) {
+        Column({ space: 8 }) {
+          Text('更多信息')
+            .fontFamily(Typography.SANS_FAMILY)
+            .fontSize(11)
+            .fontWeight(Weight.TITLE)
+            .fontColor($r('app.color.color_text_tertiary'))
+            .width('100%')
+          Flex({ wrap: FlexWrap.Wrap }) {
+            ForEach(this.taskEntities, (entity: EntityItem) => {
+              Text(entity.label + '：' + entity.text)
+                .fontFamily(Typography.SANS_FAMILY)
+                .fontSize(12)
+                .fontColor($r('app.color.color_text_secondary'))
+                .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+                .margin({ right: 6, bottom: 6 })
+                .backgroundColor($r('app.color.color_input_bg'))
+                .borderRadius(8)
+            }, (entity: EntityItem, idx: number): string => entity.type + '-' + entity.text + '-' + idx.toString())
+          }
+          .width('100%')
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Start)
+      }
+
+      // 六个字段全空时给出诚实说明，而不是留一张空卡
       if (this.taskDue.length === 0 && this.taskLocation.length === 0
-        && this.taskPerson.length === 0 && !this.showSummary()) {
+        && this.taskPerson.length === 0 && !this.showSummary() && this.taskEntities.length === 0) {
         Text('这条消息里没有可提炼的时间、地点或人物')
           .fontFamily(Typography.SANS_FAMILY)
           .fontSize(12)
@@ -878,6 +910,16 @@ export struct TodoDetail {
             ListItem() {
               this.actionCard()
             }
+          }
+          // 2.2.0 项10：待办主动提醒 / 加入系统日历 / 每日闹钟型提醒
+          ListItem() {
+            TodoRemindBar({
+              todoId: this.taskIdReal,
+              title: this.taskTitle,
+              dueTime: this.taskDue,
+              location: this.taskLocation,
+              summary: this.taskSummary
+            })
           }
           ListItem() {
             this.decomposeCard()

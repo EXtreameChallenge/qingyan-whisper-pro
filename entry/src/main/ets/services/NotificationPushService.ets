@@ -1,4 +1,5 @@
 import { notificationManager } from '@kit.NotificationKit';
+import { wantAgent } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { SettingsService } from '../utils/SettingsService';
 
@@ -7,6 +8,34 @@ const TAG = 'NotificationPushService';
 
 export class NotificationPushService {
   private settings: SettingsService = SettingsService.getInstance();
+
+  /**
+   * 2.2.0 多种触发记录方式：通知栏操作按钮「记一条」。
+   * 点击通知按钮 → WantAgent 拉起 EntryAbility（带 openImport=1）→ 首页自动弹出导入面板。
+   * 失败时返回 null（通知退回纯文本，不影响主链路）。
+   */
+  private async buildRecordActionButton(): Promise<notificationManager.NotificationActionButton | null> {
+    try {
+      const agent: wantAgent.WantAgent = await wantAgent.getWantAgent({
+        wants: [{
+          bundleName: 'com.notification.intelligence.pro',
+          abilityName: 'EntryAbility',
+          parameters: { openImport: '1', source: 'notification' }
+        }],
+        operationType: wantAgent.OperationType.START_ABILITY,
+        requestCode: 2026,
+        wantAgentFlags: [wantAgent.WantAgentFlags.UPDATE_PRESENT_FLAG]
+      });
+      const button: notificationManager.NotificationActionButton = {
+        title: '记一条',
+        wantAgent: agent
+      };
+      return button;
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, 'Build record action button failed: %{public}s', String(error));
+      return null;
+    }
+  }
 
   private async shouldPush(): Promise<boolean> {
     try {
@@ -39,6 +68,7 @@ export class NotificationPushService {
         return;
       }
 
+      const recordBtn = await this.buildRecordActionButton();
       const request: notificationManager.NotificationRequest = {
         id: 1001,
         content: {
@@ -48,7 +78,8 @@ export class NotificationPushService {
             text: content
           }
         },
-        notificationSlotType: notificationManager.SlotType.SOCIAL_COMMUNICATION
+        notificationSlotType: notificationManager.SlotType.SOCIAL_COMMUNICATION,
+        actionButtons: recordBtn !== null ? [recordBtn] : undefined
       };
       await notificationManager.publish(request);
     } catch (error) {
@@ -63,6 +94,7 @@ export class NotificationPushService {
         return;
       }
 
+      const recordBtn = await this.buildRecordActionButton();
       const request: notificationManager.NotificationRequest = {
         id: 1002,
         content: {
@@ -74,7 +106,8 @@ export class NotificationPushService {
         },
         // SDK 26 的 SlotType 无 REMINDER 枚举; 待办提醒属服务类通知,
         // 取 SERVICE_INFORMATION(LEVEL_HIGH), 与"提醒需要被看见"的既有语义一致。
-        notificationSlotType: notificationManager.SlotType.SERVICE_INFORMATION
+        notificationSlotType: notificationManager.SlotType.SERVICE_INFORMATION,
+        actionButtons: recordBtn !== null ? [recordBtn] : undefined
       };
       await notificationManager.publish(request);
     } catch (error) {
@@ -85,6 +118,7 @@ export class NotificationPushService {
   async pushImportant(title: string, content: string): Promise<void> {
     try {
       // 重要通知即使在安静时段也推送
+      const recordBtn = await this.buildRecordActionButton();
       const request: notificationManager.NotificationRequest = {
         id: 1003,
         content: {
@@ -94,7 +128,8 @@ export class NotificationPushService {
             text: content
           }
         },
-        notificationSlotType: notificationManager.SlotType.SOCIAL_COMMUNICATION
+        notificationSlotType: notificationManager.SlotType.SOCIAL_COMMUNICATION,
+        actionButtons: recordBtn !== null ? [recordBtn] : undefined
       };
       await notificationManager.publish(request);
     } catch (error) {

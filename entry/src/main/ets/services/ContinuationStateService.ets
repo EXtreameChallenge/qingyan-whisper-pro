@@ -14,6 +14,8 @@ export class ContinuationStateService {
   private draftText: string = '';
   private targetPage: string = '';
   private restored: boolean = false;
+  /** 2.2.0：桌面快捷方式/卡片/通知栏按钮拉起首页时，进入首页后自动打开"导入群消息"面板 */
+  private openImportRequested: boolean = false;
 
   private static readonly MAX_DRAFT_LENGTH: number = 4096;
 
@@ -50,5 +52,17 @@ export class ContinuationStateService {
 
   isRestored(): boolean {
     return this.restored;
+  }
+
+  /** 2.2.0：请求首页自动打开导入面板（快捷方式"记一条消息"/卡片"记一条"/通知按钮） */
+  requestOpenImport(): void {
+    this.openImportRequested = true;
+  }
+
+  /** 一次性消费：有请求返回 true 并清零，避免每次进首页都弹面板 */
+  consumeOpenImportRequest(): boolean {
+    const flag = this.openImportRequested;
+    this.openImportRequested = false;
+    return flag;
   }
 }

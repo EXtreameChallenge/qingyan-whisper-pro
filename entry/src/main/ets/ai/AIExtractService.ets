@@ -4,8 +4,10 @@ import { IntelligenceItem, IntelligenceCategory } from '../models/IntelligenceIt
 import { IntelligenceDao } from '../database/IntelligenceDao';
 import { ApiClientService, MessageAnalysis } from '../services/ApiClientService';
 import { SettingsService } from '../utils/SettingsService';
-import { containsAnyKeyword, classifyByRules, extractTodoDetails, extractDueTime, extractPerson, extractLocation, cleanActionText } from './RuleClassifier';
+import { containsAnyKeyword, classifyByRules, extractTodoDetails, extractDueTime, extractPerson, extractLocation } from './RuleClassifier';
 import { OnDeviceNlpService, NlpAnalysis } from '../services/OnDeviceNlpService';
+import { refineTitle, refineSummary, isLikelyCopy } from './SmartRefiner';
+import { extractEntities, entitiesToJson, entityTypeLabel, EntityItem } from './EntityExtractor';
 
 const DOMAIN = 0x0003;
 const TAG = 'AIExtractService';
@@ -57,6 +59,9 @@ export class AIExtractService {
    * 异常边界：API 请求阶段（analyzeMessages 调用）失败才全量回退到规则引擎；
    * 进入逐条持久化阶段后，任何单条异常只将该条放入 unmatched 走规则回退，
    * 不会触发全量 mockProcess，已成功写入的 API 结果不会重复。
+   *
+   * 项 7 修复：API 标题/摘要被判定「照搬原文」后不再整条丢弃，
+   * 而是回退 SmartRefiner 的离线提炼结果；保证任何落库条目 summary 非空、非原文照搬。
    */
   private async apiProcess(notifications: NotificationItem[]): Promise<void> {
     // 黑名单预过滤（与 mockProcess 同一规则、同一优先级：黑名单高于白名单）。
@@ -121,27 +126,37 @@ export class AIExtractService {
           continue;
         }
 
+        // 端侧 NLP 实体补充（能力不可用时静默降级，规则提取结果不受影响）
+        const nlp: NlpAnalysis = await this.onDeviceNlp.analyze(notification.content);
+        const mergedEntities: EntityItem[] = this.buildEntities(notification.content, nlp);
+
+        const category: IntelligenceCategory = this.mapCategory(result.category);
+        const dueTime: string = this.trimOrEmpty(result.dueTime);
+        const location: string = this.trimOrEmpty(result.location);
+        const aiPerson: string = this.trimOrEmpty(result.person);
+        const person: string = aiPerson.length > 0 ? aiPerson : (notification.sender ?? '');
+
         const intelligence = new IntelligenceItem();
         intelligence.notificationId = notification.id;
-        intelligence.category = this.mapCategory(result.category);
-        intelligence.summary = this.sanitizeSummary(result.summary, notification.content);
-        // R25：标题（契约字段 title）必须经过「防搬运」校验。
-        // 分类为 TODO 却拿不出一个真正提炼过的标题时，不写库、转交规则回退——
-        // 这是本轮"AI 原封不动搬运原文"的核心修复点：宁可降级，也不落一条原文标题。
-        const title: string = this.sanitizeTitle(result.actionItem, notification.content);
-        if (result.category === 'TODO' && title.length === 0) {
-          hilog.warn(DOMAIN, TAG, 'API title empty or copied for index %d, fallback to rule', i + 1);
-          unmatched.push(notification);
-          continue;
+        intelligence.category = category;
+
+        // 标题：API 提炼经防搬运校验；照搬/为空回退 SmartRefiner，不再整条丢弃
+        let title: string = this.sanitizeTitle(result.actionItem, notification.content);
+        if (title.length === 0) {
+          title = refineTitle(notification.content, category, dueTime, location);
         }
         intelligence.actionItem = title;
-        intelligence.dueTime = this.trimOrEmpty(result.dueTime);
-        // R24：地点是新增的可选字段——老 prompt/其他模型可能不返回，
-        // 声明为 string 的接口在运行时仍可能拿到 undefined，故显式兜底成空串。
-        intelligence.location = this.trimOrEmpty(result.location);
-        // R25：人物。模型没给就用消息发送者（事实来源，不是臆造）。
-        const aiPerson: string = this.trimOrEmpty(result.person);
-        intelligence.person = aiPerson.length > 0 ? aiPerson : (notification.sender ?? '');
+
+        // 摘要：API 摘要照搬/为空回退 SmartRefiner；保证落库 summary 非空、非原文照搬
+        let summary: string = this.sanitizeSummary(result.summary, notification.content);
+        if (summary.length === 0) {
+          summary = refineSummary(notification.content, category, dueTime, location, person, mergedEntities);
+        }
+        intelligence.summary = summary;
+
+        intelligence.dueTime = dueTime;
+        intelligence.location = location;
+        intelligence.person = person;
         intelligence.confidence = result.confidence;
         intelligence.processSource = PROCESS_SOURCE_API;
         intelligence.timestamp = Date.now();
@@ -150,6 +165,7 @@ export class AIExtractService {
         intelligence.appName = notification.appName;
         intelligence.sender = notification.sender;
         intelligence.groupName = notification.groupName;
+        intelligence.entities = entitiesToJson(mergedEntities);
 
         await this.intelligenceDao.insert(intelligence);
       } catch (processError) {
@@ -176,50 +192,6 @@ export class AIExtractService {
     return String(value).trim();
   }
 
-  /**
-   * 归一化用于「是否照搬」判定：去空白、去标点、去大小写差异。
-   * 中文场景下"是否同一句话"用去标点后的子串关系判断就足够，不需要分词或编辑距离。
-   */
-  private normalizeForCompare(text: string): string {
-    return text
-      .replace(/\s+/g, '')
-      .replace(/[，。！？、；：""''（）()【】\[\]…—\-~·,.!?;:'"]/g, '')
-      .toLowerCase();
-  }
-
-  /**
-   * 是否疑似把原文搬了过来。
-   *
-   * 判据（任一成立即算搬运）：
-   *   A. 归一化后 title 与原文完全相同；
-   *   B. title 是原文的连续子串，长度 >= 12 且覆盖原文 >= 60%；
-   *   C. **原文整体出现在 title 里**，且 title 只比原文多出 <= 8 个字符
-   *      —— 实测高频形态：prompt 里每条消息带 `[应用名] 发送者: ` 前缀，
-   *      模型把这个前缀连同正文一起抄进 title，B 判据就会漏判（本轮实测踩到）。
-   *
-   * 为什么不用编辑距离：真实事故是整句复制，子串 + 覆盖率/前缀余量足够命中；
-   * 而「准备数据报表」这类真提炼只是一小段碎片，不会被误杀。
-   */
-  private isLikelyCopy(title: string, raw: string): boolean {
-    const t: string = this.normalizeForCompare(title);
-    const r: string = this.normalizeForCompare(raw);
-    if (t.length === 0 || r.length === 0) {
-      return false;
-    }
-    if (t === r) {
-      return true;
-    }
-    // B：title 被原文包含
-    if (t.length >= 12 && r.indexOf(t) >= 0 && t.length * 100 / r.length >= 60) {
-      return true;
-    }
-    // C：原文被 title 包含（模型把整条消息 + 前缀一起抄了）
-    if (r.length >= 8 && t.indexOf(r) >= 0 && t.length - r.length <= 8) {
-      return true;
-    }
-    return false;
-  }
-
   /** 截断并加省略号（按字符数，中文按字计） */
   private clampText(text: string, max: number): string {
     if (text.length <= max) {
@@ -244,7 +216,51 @@ export class AIExtractService {
   }
 
   /**
-   * 标题清洗 + 防搬运。返回空串 = 这条没有可用的提炼标题，调用方应降级。
+   * 合并规则实体与端侧 NLP 实体（R3 §5.4）。
+   * 规则提取先行；NLP 结果按类型映射补全，type+text 去重；NLP 不可用则只返回规则结果。
+   * NLP 类型映射：datetime→datetime, name→person, location→location,
+   * phoneNo→phone, email→email, url→url。
+   */
+  private buildEntities(content: string, nlp: NlpAnalysis): EntityItem[] {
+    const merged: EntityItem[] = extractEntities(content);
+    if (!nlp.available) {
+      return merged;
+    }
+    const NLP_TYPE_MAP: Record<string, string> = {
+      'datetime': 'datetime',
+      'name': 'person',
+      'location': 'location',
+      'phoneno': 'phone',
+      'email': 'email',
+      'url': 'url'
+    };
+    for (const entity of nlp.entities) {
+      const typeText: string = entity.type.toLowerCase();
+      const mapped: string | undefined = NLP_TYPE_MAP[typeText];
+      if (mapped === undefined || mapped.length === 0) {
+        continue;
+      }
+      const text: string = entity.text.trim();
+      if (text.length === 0) {
+        continue;
+      }
+      let exists: boolean = false;
+      for (const e of merged) {
+        if (e.type === mapped && e.text === text) {
+          exists = true;
+          break;
+        }
+      }
+      if (!exists) {
+        merged.push({ type: mapped, label: entityTypeLabel(mapped), text: text });
+      }
+    }
+    return merged;
+  }
+
+  /**
+   * 标题清洗 + 防搬运。返回空串 = API 侧没有可用的提炼标题，
+   * 调用方回退 SmartRefiner 提炼结果（项 7 修复，不再整条丢弃）。
    *
    * 处理项：去引号包裹 → 去「无明确待办」占位 → 搬运检测 → 超长压缩到 15 字。
    */
@@ -258,7 +274,7 @@ export class AIExtractService {
     if (t.indexOf('无明确待办') >= 0) {
       return '';
     }
-    if (this.isLikelyCopy(t, rawContent)) {
+    if (isLikelyCopy(t, rawContent)) {
       hilog.warn(DOMAIN, TAG, 'Title rejected as raw copy: %{public}s', t);
       return '';
     }
@@ -269,39 +285,19 @@ export class AIExtractService {
   }
 
   /**
-   * 摘要清洗：照搬原文的摘要直接丢弃（空串在 UI 侧代表"没有此信息"、整行隐藏），
-   * 不做"截前 50 字"这种自欺欺人的降级——那仍然是原文。
+   * 摘要清洗：照搬原文的摘要返回空串（调用方回退 SmartRefiner 合成摘要），
+   * 不做「截前 50 字」这种自欺欺人的降级——那仍然是原文。
    */
   private sanitizeSummary(rawSummary: string, rawContent: string): string {
     const s: string = this.trimOrEmpty(rawSummary);
     if (s.length === 0) {
       return '';
     }
-    if (this.isLikelyCopy(s, rawContent)) {
+    if (isLikelyCopy(s, rawContent)) {
       hilog.warn(DOMAIN, TAG, 'Summary rejected as raw copy (len=%{public}d)', s.length);
       return '';
     }
     return this.clampText(s, 50);
-  }
-
-  /**
-   * 规则路径的摘要：取第一句（句号/问号/感叹号/换行切分），压到 40 字。
-   * 旧实现是 `content.substring(0, 80)`——把 80 字原文当作摘要，正是"没提炼"的观感来源。
-   *
-   * R25 红线：消息只有一句时，"第一句"就是整条原文——此时返回空串（UI 整行隐藏），
-   * 也不把原文全文当摘要落库。多句消息取第一句属合理摘录，不受此限。
-   */
-  private buildRuleSummary(content: string): string {
-    const text: string = content === undefined || content === null ? '' : content.trim();
-    if (text.length === 0) {
-      return '';
-    }
-    const parts: string[] = text.split(/[。！？\n]/).filter((s: string): boolean => s.trim().length > 0);
-    if (parts.length <= 1) {
-      // 单句消息：第一句 == 全文，按红线不落原文
-      return '';
-    }
-    return this.clampText(parts[0].trim(), 40);
   }
 
   /** API 结果有效性校验：类别必须是已知枚举值，置信度在 [0,1] 区间 */
@@ -320,6 +316,10 @@ export class AIExtractService {
    * 规则引擎兜底（没配API时用）
    * 优先级：黑名单不入库 > 白名单标重要 > 关键词分类 > 其他
    * 每条消息的过滤、分类、对象构建及数据库插入均独立异常隔离，单条失败不中断同批次其他消息。
+   *
+   * 项 7 修复：标题/摘要改由 SmartRefiner 离线提炼——
+   * 单句消息不再返回空摘要；TODO 不再因 actionItem 为空丢弃整条记录；
+   * 落库 summary 始终非空、非原文照搬。
    */
   private async mockProcess(notifications: NotificationItem[]): Promise<void> {
     let whitelist: string[] = [];
@@ -352,23 +352,34 @@ export class AIExtractService {
         if (nlp.available) {
           hilog.info(DOMAIN, TAG, 'On-device NLP checked, entities=%{public}d', nlp.entities.length);
         }
+        // 规则实体 + NLP 实体合并去重，写入 intelligence.entities
+        const mergedEntities: EntityItem[] = this.buildEntities(notification.content, nlp);
+
+        // R24/R25：人物先取端侧 NLP 人名实体，再走规则称谓提取，最后回退发送者；
+        // 地点先取 NLP 地点实体，再走规则场所词提取，抽不到留空，不臆造。
+        let person: string = this.firstNlpEntity(nlp, 'name');
+        if (person.length === 0) {
+          person = extractPerson(notification.content);
+        }
+        if (person.length === 0) {
+          person = notification.sender ?? '';
+        }
+        let location: string = this.firstNlpEntity(nlp, 'location');
+        if (location.length === 0) {
+          location = extractLocation(notification.content);
+        }
 
         const intelligence = new IntelligenceItem();
         intelligence.notificationId = notification.id;
         intelligence.category = category;
-        // R25：规则路径同样不做「整段原文入 summary」——取第一句并压到 40 字，
-        // 并在 UI 侧以 processSource='rule' 标明这是规则产物而非 AI 提炼。
-        intelligence.summary = this.buildRuleSummary(notification.content);
 
+        let dueTime: string = '';
         // TASK-05-IMPLEMENT-001：TODO 类别提取行动项和截止时间
         if (category === IntelligenceCategory.TODO) {
           const todoDetails = extractTodoDetails(notification.content, notification.timestamp);
-          // R25：规则抽出来的"动作"如果仍是整段原文（原文很短时可能出现），
-          // 压缩到 18 字以内，避免列表里出现一条与原文等长的"标题"。
-          intelligence.actionItem = this.clampText(cleanActionText(todoDetails.actionItem), 18);
+          dueTime = todoDetails.dueTime;
           // 增强层：规则解析不出截止时间时，用端侧识别的 DATETIME 实体再跑一次规则解析。
           // 主链路结果非空时完全不介入，故不影响已通过的 41/41 与 130 条回归。
-          let dueTime = todoDetails.dueTime;
           if (dueTime.length === 0 && nlp.available) {
             for (const entity of nlp.entities) {
               // EntityType.DATETIME 的字符串值为 'datetime'
@@ -383,42 +394,29 @@ export class AIExtractService {
               }
             }
           }
-          intelligence.dueTime = dueTime;
-          // W5-FIX②b：归类为待办却抽不出有效行动项时，不落一条空待办记录。
-          // 避免「导入后待办列表出现无标题空卡片」的驳回问题。
-          if (intelligence.actionItem.length === 0) {
-            hilog.info(DOMAIN, TAG, 'TODO dropped: empty actionItem after extraction');
-            continue;
-          }
+          // 标题由 SmartRefiner 提炼：非空、非照搬；不再因 actionItem 为空丢弃整条待办
+          intelligence.actionItem = refineTitle(notification.content, category, dueTime, location);
         } else {
           intelligence.actionItem = '';
-          intelligence.dueTime = '';
+          dueTime = '';
         }
+
+        // 摘要由 SmartRefiner 合成：结构化事实优先，兜底通用句；单句消息不再置空
+        intelligence.summary = refineSummary(notification.content, category, dueTime, location, person, mergedEntities);
+        intelligence.dueTime = dueTime;
+        intelligence.person = person;
+        intelligence.location = location;
 
         intelligence.confidence = 0.6;
         // 规则引擎产物（含直接规则、白名单提权、API 降级回退）统一标记来源
         intelligence.processSource = PROCESS_SOURCE_RULE;
-        // REWORK-D：人物先取端侧 NLP 人名实体，再走规则称谓提取，最后回退发送者；
-        // 地点先取 NLP 地点实体，再走规则场所词提取，抽不到留空，不臆造。
-        let person: string = this.firstNlpEntity(nlp, 'name');
-        if (person.length === 0) {
-          person = extractPerson(notification.content);
-        }
-        if (person.length === 0) {
-          person = notification.sender ?? '';
-        }
-        intelligence.person = person;
-        let location: string = this.firstNlpEntity(nlp, 'location');
-        if (location.length === 0) {
-          location = extractLocation(notification.content);
-        }
-        intelligence.location = location;
         intelligence.timestamp = Date.now();
         intelligence.isRead = false;
         intelligence.isCompleted = false;
         intelligence.appName = notification.appName;
         intelligence.sender = notification.sender;
         intelligence.groupName = notification.groupName;
+        intelligence.entities = entitiesToJson(mergedEntities);
 
         await this.intelligenceDao.insert(intelligence);
         successCount++;

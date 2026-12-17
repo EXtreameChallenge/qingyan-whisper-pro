@@ -9,6 +9,9 @@ import { NotificationItem } from '../models/NotificationItem';
 import { ApiClientService, ChatCompleteResult } from '../services/ApiClientService';
 import { notifyDataChanged } from '../services/DataRefreshBus';
 import { WindowMetricsService } from '../services/WindowMetricsService';
+import { common } from '@kit.AbilityKit';
+import { VoiceInputService } from '../services/VoiceInputService';
+import { TtsService } from '../services/TtsService';
 import { FontSize, Layout, Radius, ShadowToken, Typography, Weight } from '../constants/DesignTokens';
 
 const DOMAIN = 0x0006;
@@ -67,6 +70,10 @@ export struct ChatPage {
   @Local sidebarOpen: boolean = true;
   /** R27：手机窄屏历史抽屉开关 */
   @Local showHistorySheet: boolean = false;
+  /** 语音输入录音中（ASR 会话，VoiceInputService） */
+  @Local recording: boolean = false;
+  /** 当前正在朗读的 AI 消息 id；0 表示无播报（TtsService） */
+  @Local speakingMsgId: number = 0;
 
   private msgId: number = 1;
   /** R24：已持久化的历史条数（>0 时显示「清空」入口） */
@@ -89,6 +96,14 @@ export struct ChatPage {
     await this.loadSessions();
     hilog.info(DOMAIN, TAG, 'chat open, corpus intel=%{public}d raw=%{public}d history=%{public}d sessions=%{public}d',
       this.intelItems.length, this.rawItems.length, this.historyCount, this.sessions.length);
+  }
+
+  aboutToDisappear(): void {
+    // 页面退出：取消并释放语音识别与播报资源，避免引擎驻留
+    VoiceInputService.getInstance().cancel();
+    VoiceInputService.getInstance().shutdown();
+    TtsService.getInstance().stop();
+    TtsService.getInstance().shutdown();
   }
 
   /** R26：会话概览（侧栏历史列表） */
@@ -217,6 +232,58 @@ export struct ChatPage {
       }
     }
     return '';
+  }
+
+  /** 语音输入按钮：录音中再次点击停止；识别结果回填/追加到输入框 */
+  private async toggleVoiceInput(): Promise<void> {
+    if (this.recording) {
+      VoiceInputService.getInstance().stop();
+      this.recording = false;
+      return;
+    }
+    const context = getContext(this) as common.UIAbilityContext;
+    const ok: boolean = await VoiceInputService.getInstance().start(
+      context,
+      (text: string, isFinal: boolean): void => {
+        if (text.length === 0) {
+          return;
+        }
+        this.input = this.input.length === 0 ? text : this.input + ' ' + text;
+      },
+      (state: string, message: string): void => {
+        if (state === 'listening' || state === 'starting') {
+          this.recording = true;
+        } else if (state === 'error') {
+          this.recording = false;
+          promptAction.showToast({ message: message.length > 0 ? message : '语音识别失败，请检查麦克风权限' });
+        } else if (state === 'stopped') {
+          this.recording = false;
+        }
+      }
+    );
+    if (!ok) {
+      this.recording = false;
+      promptAction.showToast({ message: '语音输入不可用，请检查麦克风权限' });
+    }
+  }
+
+  /** 朗读按钮：播报该条 AI 回答；再次点击停止 */
+  private async toggleSpeak(msg: ChatMsg): Promise<void> {
+    if (this.speakingMsgId === msg.id) {
+      TtsService.getInstance().stop();
+      this.speakingMsgId = 0;
+      return;
+    }
+    const ok: boolean = await TtsService.getInstance().speak(msg.text, (state: string): void => {
+      if (state === 'complete' || state === 'stop' || state === 'error') {
+        this.speakingMsgId = 0;
+      }
+    });
+    if (ok) {
+      this.speakingMsgId = msg.id;
+    } else {
+      promptAction.showToast({ message: '语音播报不可用' });
+    }
   }
 
   /** 清空历史：二次确认 → 删库 → 清 UI */
@@ -828,6 +895,16 @@ export struct ChatPage {
           // 来源/操作徽标行
           if (msg.source === 'api' || msg.source === 'local-fallback') {
             Row({ space: 6 }) {
+              Text(this.speakingMsgId === msg.id ? '停止朗读' : '朗读')
+                .fontFamily(Typography.SANS_FAMILY)
+                .fontSize(9)
+                .fontColor(this.themeAccent)
+                .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                .borderRadius(6)
+                .border({ width: 1, color: this.themeAccent })
+                .onClick(() => {
+                  this.toggleSpeak(msg);
+                })
               Text(msg.source === 'api' ? '大模型生成' : '本地兜底')
                 .fontFamily(Typography.SANS_FAMILY)
                 .fontSize(9)
@@ -1205,6 +1282,21 @@ export struct ChatPage {
           .onSubmit(() => {
             this.send();
           })
+        // 语音输入按钮（录音中高亮，再次点击停止）
+        Column() {
+          SymbolGlyph(this.recording ? $r('sys.symbol.mic_fill') : $r('sys.symbol.mic'))
+            .fontSize(17)
+            .fontColor([Color.White])
+        }
+        .width(40)
+        .height(40)
+        .justifyContent(FlexAlign.Center)
+        .backgroundColor(this.recording ? $r('app.color.color_danger') : this.themeAccent)
+        .borderRadius(20)
+        .accessibilityText('语音输入')
+        .onClick(() => {
+          this.toggleVoiceInput();
+        })
         // 圆形发送按钮（宽高相等 40，正圆）
         // R37：字符箭头收口为系统符号（paperplane）；busy 态用系统加载圈替代省略号
         Column() {
