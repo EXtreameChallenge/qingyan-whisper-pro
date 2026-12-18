@@ -1,5 +1,6 @@
 import { DatabaseHelper, formatDbError } from './DatabaseHelper';
 import { IntelligenceItem, IntelligenceCategory } from '../models/IntelligenceItem';
+import { DataScope } from '../utils/DataScope';
 import { relationalStore } from '@kit.ArkData';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 
@@ -28,6 +29,11 @@ export class IntelligenceDao {
     this.db = DatabaseHelper.getInstance()!;
   }
 
+  /** 当前数据所有者（2.3.0 收口：按 owner_account_id 做账号数据隔离） */
+  private owner(): string {
+    return DataScope.getInstance().getOwnerId();
+  }
+
   async insert(item: IntelligenceItem): Promise<number> {
     try {
       const store = this.db.getStore();
@@ -51,7 +57,8 @@ export class IntelligenceDao {
         'group_name': item.groupName,
         'priority': item.priority,
         // R3 §5.3：实体 JSON 列。老库该列由 DatabaseHelper 迁移补齐（DEFAULT '{}'）。
-        'entities': item.entities
+        'entities': item.entities,
+        'owner_account_id': this.owner()
       };
       const rowId = await store.insert('intelligence_item', valueBucket);
       if (rowId <= 0) {
@@ -72,8 +79,8 @@ export class IntelligenceDao {
     try {
       const store = this.db.getStore();
       const result = await store.querySql(
-        'SELECT * FROM intelligence_item WHERE category = ? ORDER BY timestamp DESC LIMIT 50',
-        [category as string]
+        'SELECT * FROM intelligence_item WHERE category = ? AND owner_account_id = ? ORDER BY timestamp DESC LIMIT 50',
+        [category as string, this.owner()]
       );
 
       const items: IntelligenceItem[] = [];
@@ -103,9 +110,10 @@ export class IntelligenceDao {
       const result = await store.querySql(
         `SELECT * FROM intelligence_item
          WHERE timestamp >= ?
+         AND owner_account_id = ?
          AND category IN ('MENTION_ME', 'TODO', 'IMPORTANT', 'OTHER')
          ORDER BY priority DESC, is_completed ASC, timestamp DESC`,
-        [startTime]
+        [startTime, this.owner()]
       );
 
       const items: IntelligenceItem[] = [];
@@ -144,8 +152,9 @@ export class IntelligenceDao {
           timestamp DESC`;
       }
       const result = await store.querySql(
-        `SELECT * FROM intelligence_item WHERE category = 'TODO'
-         ORDER BY ${orderBy}`
+        `SELECT * FROM intelligence_item WHERE category = 'TODO' AND owner_account_id = ?
+         ORDER BY ${orderBy}`,
+        [this.owner()]
       );
 
       const items: IntelligenceItem[] = [];
@@ -172,7 +181,10 @@ export class IntelligenceDao {
   async getById(id: number): Promise<IntelligenceItem | null> {
     try {
       const store = this.db.getStore();
-      const result = await store.querySql('SELECT * FROM intelligence_item WHERE id = ? LIMIT 1', [id]);
+      const result = await store.querySql(
+        'SELECT * FROM intelligence_item WHERE id = ? AND owner_account_id = ? LIMIT 1',
+        [id, this.owner()]
+      );
       let item: IntelligenceItem | null = null;
       try {
         if (result.goToNextRow()) {
@@ -194,7 +206,7 @@ export class IntelligenceDao {
       const store = this.db.getStore();
       const valueBucket: relationalStore.ValuesBucket = { 'is_read': 1 };
       const predicates = new relationalStore.RdbPredicates('intelligence_item');
-      predicates.equalTo('id', id);
+      predicates.equalTo('id', id).and().equalTo('owner_account_id', this.owner());
       await store.update(valueBucket, predicates);
     } catch (error) {
       hilog.error(DOMAIN, TAG, 'markAsRead failed: %{public}s', JSON.stringify(error));
@@ -207,7 +219,7 @@ export class IntelligenceDao {
       const store = this.db.getStore();
       const valueBucket: relationalStore.ValuesBucket = { 'is_completed': 1 };
       const predicates = new relationalStore.RdbPredicates('intelligence_item');
-      predicates.equalTo('id', id);
+      predicates.equalTo('id', id).and().equalTo('owner_account_id', this.owner());
       await store.update(valueBucket, predicates);
     } catch (error) {
       hilog.error(DOMAIN, TAG, 'markAsCompleted failed: %{public}s', JSON.stringify(error));
@@ -221,7 +233,7 @@ export class IntelligenceDao {
       const store = this.db.getStore();
       const valueBucket: relationalStore.ValuesBucket = { 'is_completed': 0 };
       const predicates = new relationalStore.RdbPredicates('intelligence_item');
-      predicates.equalTo('id', id);
+      predicates.equalTo('id', id).and().equalTo('owner_account_id', this.owner());
       await store.update(valueBucket, predicates);
     } catch (error) {
       hilog.error(DOMAIN, TAG, 'markAsUncompleted failed: %{public}s', JSON.stringify(error));
@@ -235,7 +247,7 @@ export class IntelligenceDao {
       const store = this.db.getStore();
       const valueBucket: relationalStore.ValuesBucket = { 'priority': priority };
       const predicates = new relationalStore.RdbPredicates('intelligence_item');
-      predicates.equalTo('id', id);
+      predicates.equalTo('id', id).and().equalTo('owner_account_id', this.owner());
       await store.update(valueBucket, predicates);
     } catch (error) {
       hilog.error(DOMAIN, TAG, 'setPriority failed: %{public}s', JSON.stringify(error));
@@ -258,7 +270,7 @@ export class IntelligenceDao {
         'priority': priority
       };
       const predicates = new relationalStore.RdbPredicates('intelligence_item');
-      predicates.equalTo('id', id);
+      predicates.equalTo('id', id).and().equalTo('owner_account_id', this.owner());
       const rows = await store.update(valueBucket, predicates);
       if (rows <= 0) {
         throw new Error(`update affected no row (id=${id})`);
@@ -279,7 +291,7 @@ export class IntelligenceDao {
     try {
       const store = this.db.getStore();
       const predicates = new relationalStore.RdbPredicates('intelligence_item');
-      predicates.equalTo('id', id);
+      predicates.equalTo('id', id).and().equalTo('owner_account_id', this.owner());
       const rows = await store.delete(predicates);
       if (rows <= 0) {
         throw new Error(`delete affected no row (id=${id})`);
@@ -296,6 +308,8 @@ export class IntelligenceDao {
     try {
       const store = this.db.getStore();
       const predicates = new relationalStore.RdbPredicates('intelligence_item');
+      // 只清当前账号（owner）的数据，不波及其他账号
+      predicates.equalTo('owner_account_id', this.owner());
       await store.delete(predicates);
     } catch (error) {
       hilog.error(DOMAIN, TAG, 'deleteAll failed: %{public}s', JSON.stringify(error));
@@ -307,7 +321,8 @@ export class IntelligenceDao {
     try {
       const store = this.db.getStore();
       const result = await store.querySql(
-        'SELECT * FROM intelligence_item ORDER BY timestamp DESC LIMIT 200'
+        'SELECT * FROM intelligence_item WHERE owner_account_id = ? ORDER BY timestamp DESC LIMIT 200',
+        [this.owner()]
       );
 
       const items: IntelligenceItem[] = [];
@@ -346,7 +361,8 @@ export class IntelligenceDao {
           SUM(CASE WHEN category = 'IMPORTANT' THEN 1 ELSE 0 END) as important_count,
           SUM(CASE WHEN category = 'OTHER' THEN 1 ELSE 0 END) as other_count
          FROM intelligence_item
-         WHERE is_completed = 0`
+         WHERE is_completed = 0 AND owner_account_id = ?`,
+        [this.owner()]
       );
 
       try {
@@ -377,7 +393,8 @@ export class IntelligenceDao {
     try {
       const store = this.db.getStore();
       const doneResult = await store.querySql(
-        'SELECT COUNT(*) AS done FROM intelligence_item WHERE is_completed = 1'
+        'SELECT COUNT(*) AS done FROM intelligence_item WHERE is_completed = 1 AND owner_account_id = ?',
+        [this.owner()]
       );
       try {
         if (doneResult.goToNextRow()) {
@@ -391,8 +408,9 @@ export class IntelligenceDao {
         `SELECT CAST((? - timestamp) / ? AS INTEGER) AS day_diff, COUNT(*) AS cnt
          FROM intelligence_item
          WHERE timestamp > 0 AND timestamp <= ? AND timestamp > ?
+         AND owner_account_id = ?
          GROUP BY day_diff`,
-        [nowMs, dayMs, nowMs, nowMs - 7 * dayMs]
+        [nowMs, dayMs, nowMs, nowMs - 7 * dayMs, this.owner()]
       );
       try {
         while (weekResult.goToNextRow()) {
@@ -416,7 +434,10 @@ export class IntelligenceDao {
   async countAll(): Promise<number> {
     try {
       const store = this.db.getStore();
-      const result = await store.querySql('SELECT COUNT(*) AS c FROM intelligence_item');
+      const result = await store.querySql(
+        'SELECT COUNT(*) AS c FROM intelligence_item WHERE owner_account_id = ?',
+        [this.owner()]
+      );
       let count: number = 0;
       if (result.goToNextRow()) {
         count = result.getLong(0);
@@ -435,7 +456,8 @@ export class IntelligenceDao {
     try {
       const store = this.db.getStore();
       const result = await store.querySql(
-        'SELECT * FROM intelligence_item ORDER BY timestamp DESC LIMIT 1'
+        'SELECT * FROM intelligence_item WHERE owner_account_id = ? ORDER BY timestamp DESC LIMIT 1',
+        [this.owner()]
       );
       let item: IntelligenceItem | null = null;
       try {

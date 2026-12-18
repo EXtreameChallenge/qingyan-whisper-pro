@@ -2,6 +2,7 @@ import { AbilityConstant, UIAbility, Want, errorManager, ConfigurationConstant, 
 import { window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { systemShare } from '@kit.ShareKit';
+import { notificationManager } from '@kit.NotificationKit';
 import { DatabaseHelper } from '../database/DatabaseHelper';
 import { IntelligenceDao } from '../database/IntelligenceDao';
 import { AIExtractService } from '../ai/AIExtractService';
@@ -11,6 +12,7 @@ import { ContinuationStateService } from '../services/ContinuationStateService';
 import { OnDeviceNlpService } from '../services/OnDeviceNlpService';
 import { NotificationListenerService } from '../services/NotificationListenerService';
 import { AppLockService, AppLockDecision } from '../services/AppLockService';
+import { AccountService } from '../services/AccountService';
 import { LiveViewService } from '../services/LiveViewService';
 import { notifyColorModeChanged } from '../services/ThemeService';
 import { splitMessages, SplitMessage } from '../utils/MessageSplitter';
@@ -259,6 +261,18 @@ export default class EntryAbility extends UIAbility {
       hilog.error(DOMAIN, TAG, 'Settings init failed: %{public}s', String(error));
     }
 
+    // 3.1) 2.3.0 收口（A3）：账号初始化 + 会话恢复 + 数据 owner 绑定。
+    // 必须在 DB 初始化之后执行；失败只记录，不阻塞启动（最坏退回访客数据视图）。
+    try {
+      const accountService: AccountService = AccountService.getInstance();
+      await accountService.init(this.context);
+      await accountService.reloginFromStore();
+      hilog.info(DOMAIN, TAG, 'Account init/session restore done, loggedIn=%{public}s',
+        accountService.isLoggedIn().toString());
+    } catch (error) {
+      hilog.error(DOMAIN, TAG, 'Account init failed (non-blocking): %{public}s', String(error));
+    }
+
     // 4) AI 服务初始化已移至首屏加载之后后台执行（见 onWindowStageCreate）。
 
     // 通知监听由 NotificationListenerService 承接（授权入口在首页「去开启」按钮中由用户主动触发）。
@@ -406,6 +420,14 @@ export default class EntryAbility extends UIAbility {
 
   onForeground(): void {
     hilog.info(DOMAIN, TAG, 'Ability onForeground');
+    // 2.3.0 鸿蒙7 P1：进入前台清角标（通知请求里 badgeNumber:1 累加的数字在此归零）
+    try {
+      notificationManager.setBadgeNumber(0).catch((error: Error): void => {
+        hilog.warn(DOMAIN, TAG, 'clear badge failed (non-blocking): %{public}s', error.message);
+      });
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, 'clear badge threw (non-blocking): %{public}s', String(error));
+    }
     // W5-FIX④：移除切回前台时的自动剪贴板探测（静默读取）。
     // 剪贴板内容仅在用户主动点按官方 PasteButton 安全控件后一次性读取。
     // R20 缺口二：切回前台做一次应用锁裁决（开关关闭时零副作用）；
@@ -513,6 +535,8 @@ export default class EntryAbility extends UIAbility {
       }
 
       const listener: NotificationListenerService = this.getShareListener();
+      // 2.3.0 收口：分享入口同样注入上下文并恢复数据 owner（否则分享入库会落到 guest）
+      await listener.ensureReady(this.context);
 
       while (this.pendingShareWants.length > 0) {
         const want: Want = this.pendingShareWants.shift()!;

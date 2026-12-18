@@ -1,5 +1,6 @@
 import { DatabaseHelper, formatDbError } from './DatabaseHelper';
 import { NotificationItem } from '../models/NotificationItem';
+import { DataScope } from '../utils/DataScope';
 import { relationalStore } from '@kit.ArkData';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 
@@ -11,6 +12,11 @@ export class NotificationDao {
 
   constructor() {
     this.db = DatabaseHelper.getInstance()!;
+  }
+
+  /** 当前数据所有者（2.3.0 收口：按 owner_account_id 做账号数据隔离） */
+  private owner(): string {
+    return DataScope.getInstance().getOwnerId();
   }
 
   async insert(item: NotificationItem): Promise<number> {
@@ -27,7 +33,8 @@ export class NotificationDao {
         'timestamp': item.timestamp,
         'raw_text': item.rawText,
         'is_processed': item.isProcessed ? 1 : 0,
-        'source_type': 'notification'
+        'source_type': 'notification',
+        'owner_account_id': this.owner()
       };
       const rowId = await store.insert('notification_item', valueBucket);
       if (rowId <= 0) {
@@ -80,7 +87,8 @@ export class NotificationDao {
     try {
       const store = this.db.getStore();
       const result = await store.querySql(
-        'SELECT * FROM notification_item WHERE is_processed = 0 ORDER BY timestamp DESC LIMIT 50'
+        'SELECT * FROM notification_item WHERE is_processed = 0 AND owner_account_id = ? ORDER BY timestamp DESC LIMIT 50',
+        [this.owner()]
       );
 
       const items: NotificationItem[] = [];
@@ -101,7 +109,7 @@ export class NotificationDao {
       const store = this.db.getStore();
       const valueBucket: relationalStore.ValuesBucket = { 'is_processed': 1 };
       const predicates = new relationalStore.RdbPredicates('notification_item');
-      predicates.equalTo('id', id);
+      predicates.equalTo('id', id).and().equalTo('owner_account_id', this.owner());
       await store.update(valueBucket, predicates);
     } catch (error) {
       hilog.error(DOMAIN, TAG, 'markProcessed failed: %{public}s', JSON.stringify(error));
@@ -122,7 +130,8 @@ export class NotificationDao {
     try {
       const store = this.db.getStore();
       const result = await store.querySql(
-        'SELECT raw_text, content FROM notification_item WHERE id = ? LIMIT 1', [id]);
+        'SELECT raw_text, content FROM notification_item WHERE id = ? AND owner_account_id = ? LIMIT 1',
+        [id, this.owner()]);
       let text: string = '';
       if (result.goToNextRow()) {
         const rawIdx: number = result.getColumnIndex('raw_text');
@@ -148,7 +157,8 @@ export class NotificationDao {
     try {
       const store = this.db.getStore();
       const result = await store.querySql(
-        `SELECT * FROM notification_item ORDER BY timestamp DESC LIMIT ${limit}`
+        `SELECT * FROM notification_item WHERE owner_account_id = ? ORDER BY timestamp DESC LIMIT ${limit}`,
+        [this.owner()]
       );
 
       const items: NotificationItem[] = [];
@@ -178,7 +188,7 @@ export class NotificationDao {
     try {
       const store = this.db.getStore();
       const predicates = new relationalStore.RdbPredicates('notification_item');
-      predicates.equalTo('id', id);
+      predicates.equalTo('id', id).and().equalTo('owner_account_id', this.owner());
       const rows = await store.delete(predicates);
       if (rows === 0) {
         throw new Error(`delete affected no row (id=${id})`);
@@ -195,6 +205,8 @@ export class NotificationDao {
     try {
       const store = this.db.getStore();
       const predicates = new relationalStore.RdbPredicates('notification_item');
+      // 只清当前账号（owner）的数据，不波及其他账号
+      predicates.equalTo('owner_account_id', this.owner());
       const deleted = await store.delete(predicates);
       return deleted;
     } catch (error) {

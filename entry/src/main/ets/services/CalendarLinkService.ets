@@ -35,7 +35,7 @@ export class CalendarLinkService {
   private static instance: CalendarLinkService | null = null;
   private pref: preferences.Preferences | null = null;
   /** 最近一次传入的上下文：无上下文入参的查询方法复用它 */
-  private cachedContext: common.UIAbilityContext | null = null;
+  private cachedContext: common.Context | null = null;
 
   private constructor() {}
 
@@ -46,7 +46,7 @@ export class CalendarLinkService {
     return CalendarLinkService.instance;
   }
 
-  private async getPref(context: common.UIAbilityContext): Promise<preferences.Preferences> {
+  private async getPref(context: common.Context): Promise<preferences.Preferences> {
     this.cachedContext = context;
     if (this.pref === null) {
       this.pref = await preferences.getPreferences(context, STORE);
@@ -55,11 +55,11 @@ export class CalendarLinkService {
   }
 
   /** 组件挂载 / 待办切换时调用：缓存上下文并初始化 Preferences，供无参查询方法复用 */
-  async ensureContext(context: common.UIAbilityContext): Promise<void> {
+  async ensureContext(context: common.Context): Promise<void> {
     await this.getPref(context);
   }
 
-  private async readEventId(context: common.UIAbilityContext, key: string): Promise<number> {
+  private async readEventId(context: common.Context, key: string): Promise<number> {
     try {
       const pref: preferences.Preferences = await this.getPref(context);
       const raw: number = await pref.get(key, 0) as number;
@@ -72,7 +72,7 @@ export class CalendarLinkService {
     }
   }
 
-  private async saveEventId(context: common.UIAbilityContext, key: string, eventId: number): Promise<void> {
+  private async saveEventId(context: common.Context, key: string, eventId: number): Promise<void> {
     try {
       const pref: preferences.Preferences = await this.getPref(context);
       await pref.put(key, eventId);
@@ -84,7 +84,7 @@ export class CalendarLinkService {
     }
   }
 
-  private async removeKey(context: common.UIAbilityContext, key: string): Promise<void> {
+  private async removeKey(context: common.Context, key: string): Promise<void> {
     try {
       const pref: preferences.Preferences = await this.getPref(context);
       await pref.delete(key);
@@ -100,10 +100,10 @@ export class CalendarLinkService {
    * 申请日历读写权限。authResults 全 0 才视为授权通过（0=授权，-1=拒绝，2=无效）。
    * 异常或任一拒绝返回 false，不向上抛错。
    */
-  async ensurePermission(context: common.UIAbilityContext): Promise<boolean> {
+  async ensurePermission(context: common.Context): Promise<boolean> {
     try {
       const atManager = abilityAccessCtrl.createAtManager();
-      const result = await atManager.requestPermissionsFromUser(context, [
+      const result = await atManager.requestPermissionsFromUser(context as common.UIAbilityContext, [
         'ohos.permission.READ_CALENDAR',
         'ohos.permission.WRITE_CALENDAR'
       ]);
@@ -129,7 +129,7 @@ export class CalendarLinkService {
    * 时间不可用 / 已过期返回 `{ok:false, message:'该待办没有可用的未来截止时间'}`；
    * 权限被拒返回 `{ok:false, message:'日历权限未开启…'}`。
    */
-  async addTodoToCalendar(context: common.UIAbilityContext, todo: TodoRemindInput): Promise<CalendarOpResult> {
+  async addTodoToCalendar(context: common.Context, todo: TodoRemindInput): Promise<CalendarOpResult> {
     const denied: CalendarOpResult = {
       ok: false,
       message: '日历权限未开启，可前往系统设置开启，或导出 .ics 文本使用',
@@ -180,7 +180,7 @@ export class CalendarLinkService {
   }
 
   /** 从系统日历移除该待办对应的日程（按本地持久化 eventId 删除） */
-  async removeFromCalendar(context: common.UIAbilityContext, todoId: number): Promise<CalendarOpResult> {
+  async removeFromCalendar(context: common.Context, todoId: number): Promise<CalendarOpResult> {
     const key: string = KEY_PREFIX_EVT + todoId;
     const eventId: number = await this.readEventId(context, key);
     if (eventId <= 0) {

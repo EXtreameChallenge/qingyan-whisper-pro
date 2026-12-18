@@ -81,7 +81,7 @@ export class ReminderService {
   private static instance: ReminderService | null = null;
   private pref: preferences.Preferences | null = null;
   /** 最近一次传入的上下文：无上下文入参的查询方法（isScheduled/getReminderId）复用它 */
-  private cachedContext: common.UIAbilityContext | null = null;
+  private cachedContext: common.Context | null = null;
 
   private constructor() {}
 
@@ -92,7 +92,7 @@ export class ReminderService {
     return ReminderService.instance;
   }
 
-  private async getPref(context: common.UIAbilityContext): Promise<preferences.Preferences> {
+  private async getPref(context: common.Context): Promise<preferences.Preferences> {
     this.cachedContext = context;
     if (this.pref === null) {
       this.pref = await preferences.getPreferences(context, STORE);
@@ -101,11 +101,11 @@ export class ReminderService {
   }
 
   /** 组件挂载 / 待办切换时调用：缓存上下文并初始化 Preferences，供无参查询方法复用 */
-  async ensureContext(context: common.UIAbilityContext): Promise<void> {
+  async ensureContext(context: common.Context): Promise<void> {
     await this.getPref(context);
   }
 
-  private async readId(context: common.UIAbilityContext, key: string): Promise<number> {
+  private async readId(context: common.Context, key: string): Promise<number> {
     try {
       const pref: preferences.Preferences = await this.getPref(context);
       const raw: number = await pref.get(key, 0) as number;
@@ -118,7 +118,7 @@ export class ReminderService {
     }
   }
 
-  private async saveId(context: common.UIAbilityContext, key: string, id: number): Promise<void> {
+  private async saveId(context: common.Context, key: string, id: number): Promise<void> {
     try {
       const pref: preferences.Preferences = await this.getPref(context);
       await pref.put(key, id);
@@ -130,7 +130,7 @@ export class ReminderService {
     }
   }
 
-  private async removeKey(context: common.UIAbilityContext, key: string): Promise<void> {
+  private async removeKey(context: common.Context, key: string): Promise<void> {
     try {
       const pref: preferences.Preferences = await this.getPref(context);
       await pref.delete(key);
@@ -147,7 +147,7 @@ export class ReminderService {
    * 已开启返回 true；未开启时调 `requestEnableNotification(context)` 弹系统授权框，
    * 用户拒绝或调用异常返回 false（不向上抛错）。
    */
-  async ensureNotificationEnabled(context: common.UIAbilityContext): Promise<boolean> {
+  async ensureNotificationEnabled(context: common.Context, allowPrompt: boolean = true): Promise<boolean> {
     let enabled: boolean = false;
     try {
       enabled = await notificationManager.isNotificationEnabled();
@@ -159,8 +159,12 @@ export class ReminderService {
       hilog.error(DOMAIN, TAG, 'isNotificationEnabled failed: code=%{public}d msg=%{public}s',
         err.code, String(err.message));
     }
+    // 自动路径（ExtensionAbility / 后台）没有 UI 能力，不能弹授权框，直接返回未开启
+    if (!allowPrompt) {
+      return false;
+    }
     try {
-      await notificationManager.requestEnableNotification(context);
+      await notificationManager.requestEnableNotification(context as common.UIAbilityContext);
       enabled = await notificationManager.isNotificationEnabled();
       return enabled;
     } catch (error) {
@@ -199,11 +203,11 @@ export class ReminderService {
    * 为单条待办发布「日历时刻型」代理提醒。
    * 时间不可用或已过期时返回 `{ok:false, message:'该待办没有可用的未来截止时间'}`。
    */
-  async scheduleForTodo(context: common.UIAbilityContext, todo: TodoRemindInput): Promise<ReminderOpResult> {
+  async scheduleForTodo(context: common.Context, todo: TodoRemindInput, allowPrompt: boolean = true): Promise<ReminderOpResult> {
     const notEnabled: ReminderOpResult = { ok: false, message: '通知未开启，无法设置提醒', reminderId: 0 };
     const invalid: ReminderOpResult = { ok: false, message: '该待办没有可用的未来截止时间', reminderId: 0 };
 
-    const enabled: boolean = await this.ensureNotificationEnabled(context);
+    const enabled: boolean = await this.ensureNotificationEnabled(context, allowPrompt);
     if (!enabled) {
       return notEnabled;
     }
@@ -267,7 +271,7 @@ export class ReminderService {
    * 发布「闹钟型」重复提醒（每天 / 每周固定时刻）。
    * daysOfWeek：1–7 对应周一至周日；空数组表示每天。
    */
-  async scheduleDailyAlarm(context: common.UIAbilityContext, title: string, hour: number,
+  async scheduleDailyAlarm(context: common.Context, title: string, hour: number,
     minute: number, daysOfWeek: number[]): Promise<ReminderOpResult> {
     const enabled: boolean = await this.ensureNotificationEnabled(context);
     if (!enabled) {
@@ -316,7 +320,7 @@ export class ReminderService {
   }
 
   /** 取消某条待办的提醒（仅清理 `rem_` 键记录；闹钟型提醒暂无独立取消入口） */
-  async cancelForTodo(context: common.UIAbilityContext, todoId: number): Promise<ReminderOpResult> {
+  async cancelForTodo(context: common.Context, todoId: number): Promise<ReminderOpResult> {
     const key: string = KEY_PREFIX_REM + todoId;
     const reminderId: number = await this.readId(context, key);
     if (reminderId <= 0) {

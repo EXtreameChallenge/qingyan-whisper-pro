@@ -1,9 +1,13 @@
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { NotificationItem } from '../models/NotificationItem';
+import { IntelligenceItem, IntelligenceCategory } from '../models/IntelligenceItem';
 import { NotificationDao } from '../database/NotificationDao';
+import { IntelligenceDao } from '../database/IntelligenceDao';
 import { AIExtractService } from '../ai/AIExtractService';
 import { DatabaseHelper, formatDbError } from '../database/DatabaseHelper';
 import { notifyDataChanged } from './DataRefreshBus';
+import { ReminderService, TodoRemindInput } from './ReminderService';
+import { DataScope } from '../utils/DataScope';
 import { common } from '@kit.AbilityKit';
 
 const DOMAIN = 0x0002;
@@ -20,8 +24,11 @@ export interface SenderGroupInfo {
 export class NotificationListenerService {
   private pendingQueue: NotificationItem[] = [];
   private notificationDao: NotificationDao = new NotificationDao();
+  private intelligenceDao: IntelligenceDao = new IntelligenceDao();
   private aiExtractService: AIExtractService = new AIExtractService();
   private isProcessing: boolean = false;
+  /** 2.3.0 收口（R7）：自动提醒路径使用的上下文（由 ensureReady 注入，不依赖 UI） */
+  private appContext: common.Context | null = null;
 
   constructor() {
     hilog.info(DOMAIN, TAG, 'NotificationListenerService initialized');
@@ -32,7 +39,11 @@ export class NotificationListenerService {
    * EntryAbility.onCreate 不会执行，必须在这里自行初始化。
    */
   async ensureReady(context: common.Context): Promise<void> {
+    this.appContext = context;
     await DatabaseHelper.getInstance()!.init(context);
+    // 2.3.0 收口（R2）：ExtensionAbility 独立拉起进程时恢复当前账号数据 owner，
+    // 保证通知入库/提炼写入当前账号名下，而不是永远落到 guest。
+    await DataScope.getInstance().init(context);
   }
 
   /**
@@ -108,12 +119,16 @@ export class NotificationListenerService {
 
     this.isProcessing = true;
     try {
-      await this.aiExtractService.processNotifications(notifications);
+      const insertedIds: number[] = await this.aiExtractService.processNotifications(notifications);
 
       while (this.pendingQueue.length > 0) {
         const batch = this.pendingQueue.splice(0, 10);
-        await this.aiExtractService.processNotifications(batch);
+        const moreIds: number[] = await this.aiExtractService.processNotifications(batch);
+        insertedIds.push(...moreIds);
       }
+      // 2.3.0 收口（R7）：通知监听自动收录路径也要为识别出的待办挂代理提醒
+      // （allowPrompt=false：Extension/后台无 UI，不弹通知授权框；未开启通知则跳过并记日志）
+      await this.scheduleAutoReminders(insertedIds);
       // REWORK-D：提炼入库完成后广播数据变更，已挂载的事项页 / 洞察页立即重查，
       // 避免「首页计数已更新，事项页仍为空态」的口径不一致。
       notifyDataChanged();
@@ -125,6 +140,47 @@ export class NotificationListenerService {
       throw new Error(`AI extract failed: ${detail}`);
     } finally {
       this.isProcessing = false;
+    }
+  }
+
+  /**
+   * 2.3.0 收口（R7）：对自动提炼出的「未完成且带截止时间」的待办自动发布代理提醒。
+   * 单条失败不影响其他待办，也不影响主流程（入库/广播）。
+   */
+  private async scheduleAutoReminders(ids: number[]): Promise<void> {
+    const ctx: common.Context | null = this.appContext;
+    if (ctx === null || ids.length === 0) {
+      return;
+    }
+    const seen: Set<number> = new Set<number>();
+    for (let i = 0; i < ids.length; i++) {
+      const id: number = ids[i];
+      if (seen.has(id)) {
+        continue;
+      }
+      seen.add(id);
+      try {
+        const item: IntelligenceItem | null = await this.intelligenceDao.getById(id);
+        if (item === null || item.category !== IntelligenceCategory.TODO || item.isCompleted) {
+          continue;
+        }
+        if (item.dueTime === undefined || item.dueTime === null || item.dueTime.trim().length === 0) {
+          continue;
+        }
+        const todo: TodoRemindInput = {
+          todoId: item.id,
+          title: item.actionItem.length > 0 ? item.actionItem : item.summary,
+          dueTime: item.dueTime,
+          location: item.location,
+          summary: item.summary
+        };
+        const res = await ReminderService.getInstance().scheduleForTodo(ctx, todo, false);
+        hilog.info(DOMAIN, TAG, 'auto reminder for todo id=%{public}d: ok=%{public}s msg=%{public}s',
+          item.id, String(res.ok), res.message);
+      } catch (error) {
+        hilog.warn(DOMAIN, TAG, 'auto reminder failed for id=%{public}d: %{public}s',
+          id, formatDbError(error));
+      }
     }
   }
 

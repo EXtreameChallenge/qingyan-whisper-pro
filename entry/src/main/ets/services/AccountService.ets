@@ -6,6 +6,7 @@ import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { DatabaseHelper } from '../database/DatabaseHelper';
+import { DataScope, OWNER_GUEST } from '../utils/DataScope';
 
 const DOMAIN = 0x0009;
 const TAG = 'AccountService';
@@ -81,6 +82,7 @@ export class AccountService {
   private static instance: AccountService | null = null;
 
   private pref: preferences.Preferences | null = null;
+  private appContext: common.Context | null = null;
   private current: LocalAccount | null = null;
   /** 当前会话身份来源：AUTH_SOURCE_LOCAL / AUTH_SOURCE_HUAWEI */
   private authSource: string = '';
@@ -108,9 +110,11 @@ export class AccountService {
   }
 
   private async doInit(context: common.Context): Promise<void> {
+    this.appContext = context;
     const db: DatabaseHelper = DatabaseHelper.getInstance()!;
     await db.init(context);
     this.pref = await preferences.getPreferences(context, PREF_NAME);
+    await DataScope.getInstance().init(context);
 
     const store: relationalStore.RdbStore = db.getStore();
     const createTableSql: string = `
@@ -179,6 +183,10 @@ export class AccountService {
       AppStorage.setOrCreate('accountLoggedIn', true);
       AppStorage.setOrCreate('accountNickname', account.nickname);
       AppStorage.setOrCreate('accountAuthSource', this.authSource);
+      // 2.3.0 收口：恢复会话后同步数据隔离 owner（首次登录账号会认领旧数据）
+      if (this.appContext !== null) {
+        await DataScope.getInstance().bindOwner(this.appContext, account.accountId);
+      }
       hilog.info(DOMAIN, TAG, 'restored session: accountName=%{public}s', account.accountName);
     } catch (error) {
       const err: BusinessError = error as BusinessError;
@@ -238,6 +246,9 @@ export class AccountService {
       AppStorage.setOrCreate('accountLoggedIn', true);
       AppStorage.setOrCreate('accountNickname', nick);
       AppStorage.setOrCreate('accountAuthSource', AUTH_SOURCE_LOCAL);
+      if (this.appContext !== null) {
+        await DataScope.getInstance().bindOwner(this.appContext, accountId);
+      }
       hilog.info(DOMAIN, TAG, 'registered: accountId=%{public}s', accountId);
       return { ok: true, message: '注册成功，已自动登录', account: account };
     } catch (error) {
@@ -322,6 +333,9 @@ export class AccountService {
       AppStorage.setOrCreate('accountLoggedIn', true);
       AppStorage.setOrCreate('accountNickname', success.nickname);
       AppStorage.setOrCreate('accountAuthSource', AUTH_SOURCE_LOCAL);
+      if (this.appContext !== null) {
+        await DataScope.getInstance().bindOwner(this.appContext, success.accountId);
+      }
       hilog.info(DOMAIN, TAG, 'login success: accountName=%{public}s', success.accountName);
       return { ok: true, message: '登录成功', account: success };
     } catch (error) {
@@ -347,6 +361,10 @@ export class AccountService {
       AppStorage.setOrCreate('accountLoggedIn', false);
       AppStorage.setOrCreate('accountNickname', '');
       AppStorage.setOrCreate('accountAuthSource', '');
+      // 退出登录：数据范围切回访客（不删除账号数据，下次登录原样恢复）
+      if (this.appContext !== null) {
+        await DataScope.getInstance().bindOwner(this.appContext, OWNER_GUEST);
+      }
       hilog.info(DOMAIN, TAG, 'logged out');
     } catch (error) {
       const err: BusinessError = error as BusinessError;
@@ -426,6 +444,9 @@ export class AccountService {
       AppStorage.setOrCreate('accountLoggedIn', true);
       AppStorage.setOrCreate('accountNickname', account.nickname);
       AppStorage.setOrCreate('accountAuthSource', AUTH_SOURCE_HUAWEI);
+      if (this.appContext !== null) {
+        await DataScope.getInstance().bindOwner(this.appContext, account.accountId);
+      }
       hilog.info(DOMAIN, TAG, 'huawei login mapped: accountId=%{public}s, unionID=%{public}s',
         account.accountId, this.maskExternalId(externalId));
       return { ok: true, message: '华为账号登录成功', account: account };
@@ -471,6 +492,11 @@ export class AccountService {
       await store.executeSql('DELETE FROM external_account_mapping WHERE local_account_id = ?', [accountId]);
       await this.removeSecret(accountId);
       await store.executeSql('DELETE FROM local_account WHERE account_id = ?', [accountId]);
+      // 2.3.0 收口：注销时物理删除该账号名下业务数据（其他账号数据不受影响）
+      await DataScope.getInstance().deleteAllForOwner(accountId);
+      if (this.appContext !== null) {
+        await DataScope.getInstance().bindOwner(this.appContext, OWNER_GUEST);
+      }
       this.current = null;
       this.authSource = '';
       if (this.pref !== null) {
@@ -558,6 +584,12 @@ export class AccountService {
     AppStorage.setOrCreate('accountLoggedIn', false);
     AppStorage.setOrCreate('accountNickname', '');
     AppStorage.setOrCreate('accountAuthSource', '');
+    // 2.3.0 收口：会话失效时数据 owner 同步退回访客
+    if (this.appContext !== null) {
+      DataScope.getInstance().bindOwner(this.appContext, OWNER_GUEST).catch((error: Error): void => {
+        hilog.warn(DOMAIN, TAG, 'clearSession bindOwner failed: %{public}s', error.message);
+      });
+    }
   }
 
   private fail(message: string): AccountResult {

@@ -36,17 +36,22 @@ export class AIExtractService {
     }
   }
 
-  async processNotifications(notifications: NotificationItem[]): Promise<void> {
+  /**
+   * 提炼并入库。
+   * @returns 本次新插入的 intelligence_item.id 列表（2.3.0 收口：供 NotificationListenerService
+   *          对新 TODO 自动挂代理提醒；黑名单过滤/失败条目不包含在内）。
+   */
+  async processNotifications(notifications: NotificationItem[]): Promise<number[]> {
     if (notifications.length === 0) {
-      return;
+      return [];
     }
 
     const config = await this.settings.getApiConfig();
 
     if (config.enabled && config.apiKey) {
-      await this.apiProcess(notifications);
+      return await this.apiProcess(notifications);
     } else {
-      await this.mockProcess(notifications);
+      return await this.mockProcess(notifications);
     }
   }
 
@@ -63,7 +68,8 @@ export class AIExtractService {
    * 项 7 修复：API 标题/摘要被判定「照搬原文」后不再整条丢弃，
    * 而是回退 SmartRefiner 的离线提炼结果；保证任何落库条目 summary 非空、非原文照搬。
    */
-  private async apiProcess(notifications: NotificationItem[]): Promise<void> {
+  private async apiProcess(notifications: NotificationItem[]): Promise<number[]> {
+    const insertedIds: number[] = [];
     // 黑名单预过滤（与 mockProcess 同一规则、同一优先级：黑名单高于白名单）。
     // 命中黑名单的通知不发送给外部 AI API，也不进入情报入库或规则回退流程。
     let blacklist: string[] = [];
@@ -86,7 +92,7 @@ export class AIExtractService {
 
     if (candidates.length === 0) {
       hilog.info(DOMAIN, TAG, 'All %d notifications filtered by blacklist, skip API request', blacklistedCount);
-      return;
+      return insertedIds;
     }
 
     const messages: string[] = candidates.map((n: NotificationItem): string => {
@@ -102,14 +108,12 @@ export class AIExtractService {
       results = await this.apiClient.analyzeMessages(messages);
     } catch (apiError) {
       hilog.error(DOMAIN, TAG, 'API request failed, fallback to rule-based: %{public}s', String(apiError));
-      await this.mockProcess(candidates);
-      return;
+      return await this.mockProcess(candidates);
     }
 
     if (results.length === 0) {
       hilog.warn(DOMAIN, TAG, 'API returned empty, fallback to rule-based');
-      await this.mockProcess(candidates);
-      return;
+      return await this.mockProcess(candidates);
     }
 
     // === 阶段二：逐条持久化阶段 ===
@@ -167,7 +171,10 @@ export class AIExtractService {
         intelligence.groupName = notification.groupName;
         intelligence.entities = entitiesToJson(mergedEntities);
 
-        await this.intelligenceDao.insert(intelligence);
+        const newId: number = await this.intelligenceDao.insert(intelligence);
+        if (newId > 0) {
+          insertedIds.push(newId);
+        }
       } catch (processError) {
         hilog.error(DOMAIN, TAG, 'API entry processing failed for index %d, fallback to rule: %{public}s',
           i + 1, String(processError));
@@ -177,11 +184,15 @@ export class AIExtractService {
 
     // 未命中有效结果的消息走规则回退；mockProcess 只处理这些消息，不重复入库
     if (unmatched.length > 0) {
-      await this.mockProcess(unmatched);
+      const fallbackIds: number[] = await this.mockProcess(unmatched);
+      for (const id of fallbackIds) {
+        insertedIds.push(id);
+      }
     }
 
     hilog.info(DOMAIN, TAG, 'API processed %d notifications (%d blacklisted, %d matched, %d rule fallback)',
       notifications.length, blacklistedCount, candidates.length - unmatched.length, unmatched.length);
+    return insertedIds;
   }
 
   /** 安全取串：接口声明为 string，运行时仍可能拿到 undefined */
@@ -321,7 +332,8 @@ export class AIExtractService {
    * 单句消息不再返回空摘要；TODO 不再因 actionItem 为空丢弃整条记录；
    * 落库 summary 始终非空、非原文照搬。
    */
-  private async mockProcess(notifications: NotificationItem[]): Promise<void> {
+  private async mockProcess(notifications: NotificationItem[]): Promise<number[]> {
+    const insertedIds: number[] = [];
     let whitelist: string[] = [];
     let blacklist: string[] = [];
     try {
@@ -418,7 +430,10 @@ export class AIExtractService {
         intelligence.groupName = notification.groupName;
         intelligence.entities = entitiesToJson(mergedEntities);
 
-        await this.intelligenceDao.insert(intelligence);
+        const newId: number = await this.intelligenceDao.insert(intelligence);
+        if (newId > 0) {
+          insertedIds.push(newId);
+        }
         successCount++;
       } catch (processError) {
         failCount++;
@@ -428,6 +443,7 @@ export class AIExtractService {
 
     hilog.info(DOMAIN, TAG, 'Rule-based processed %d notifications (%d succeeded, %d failed)',
       notifications.length, successCount, failCount);
+    return insertedIds;
   }
 
   private mapCategory(apiCategory: string): IntelligenceCategory {

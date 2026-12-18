@@ -5,9 +5,31 @@ import { SettingsService } from '../utils/SettingsService';
 
 const DOMAIN = 0x0004;
 const TAG = 'NotificationPushService';
+/** 2.3.0 鸿蒙7 P1：通知分组名（同组通知在通知中心自动折叠成一组） */
+const GROUP_NAME: string = 'whisper_pro_alerts';
 
 export class NotificationPushService {
   private settings: SettingsService = SettingsService.getInstance();
+  private slotsReady: boolean = false;
+
+  /**
+   * 2.3.0 鸿蒙7 P1：显式创建通知渠道（addSlot，幂等）。
+   * SOCIAL_COMMUNICATION：@我 / 重要；SERVICE_INFORMATION：待办提醒 / 每日简报。
+   * 频次管控沿用系统对 SlotType level 的策略 + 本服务 shouldPush() 安静时段。
+   */
+  private async ensureSlots(): Promise<void> {
+    if (this.slotsReady) {
+      return;
+    }
+    try {
+      await notificationManager.addSlot(notificationManager.SlotType.SOCIAL_COMMUNICATION);
+      await notificationManager.addSlot(notificationManager.SlotType.SERVICE_INFORMATION);
+      this.slotsReady = true;
+      hilog.info(DOMAIN, TAG, 'notification slots ensured');
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, 'ensureSlots failed (non-blocking): %{public}s', String(error));
+    }
+  }
 
   /**
    * 2.2.0 多种触发记录方式：通知栏操作按钮「记一条」。
@@ -68,6 +90,7 @@ export class NotificationPushService {
         return;
       }
 
+      await this.ensureSlots();
       const recordBtn = await this.buildRecordActionButton();
       const request: notificationManager.NotificationRequest = {
         id: 1001,
@@ -79,7 +102,9 @@ export class NotificationPushService {
           }
         },
         notificationSlotType: notificationManager.SlotType.SOCIAL_COMMUNICATION,
-        actionButtons: recordBtn !== null ? [recordBtn] : undefined
+        actionButtons: recordBtn !== null ? [recordBtn] : undefined,
+        groupName: GROUP_NAME,
+        badgeNumber: 1
       };
       await notificationManager.publish(request);
     } catch (error) {
@@ -94,6 +119,7 @@ export class NotificationPushService {
         return;
       }
 
+      await this.ensureSlots();
       const recordBtn = await this.buildRecordActionButton();
       const request: notificationManager.NotificationRequest = {
         id: 1002,
@@ -107,7 +133,9 @@ export class NotificationPushService {
         // SDK 26 的 SlotType 无 REMINDER 枚举; 待办提醒属服务类通知,
         // 取 SERVICE_INFORMATION(LEVEL_HIGH), 与"提醒需要被看见"的既有语义一致。
         notificationSlotType: notificationManager.SlotType.SERVICE_INFORMATION,
-        actionButtons: recordBtn !== null ? [recordBtn] : undefined
+        actionButtons: recordBtn !== null ? [recordBtn] : undefined,
+        groupName: GROUP_NAME,
+        badgeNumber: 1
       };
       await notificationManager.publish(request);
     } catch (error) {
@@ -118,6 +146,7 @@ export class NotificationPushService {
   async pushImportant(title: string, content: string): Promise<void> {
     try {
       // 重要通知即使在安静时段也推送
+      await this.ensureSlots();
       const recordBtn = await this.buildRecordActionButton();
       const request: notificationManager.NotificationRequest = {
         id: 1003,
@@ -129,7 +158,9 @@ export class NotificationPushService {
           }
         },
         notificationSlotType: notificationManager.SlotType.SOCIAL_COMMUNICATION,
-        actionButtons: recordBtn !== null ? [recordBtn] : undefined
+        actionButtons: recordBtn !== null ? [recordBtn] : undefined,
+        groupName: GROUP_NAME,
+        badgeNumber: 1
       };
       await notificationManager.publish(request);
     } catch (error) {
@@ -139,6 +170,7 @@ export class NotificationPushService {
 
   async pushDailyBrief(content: string): Promise<void> {
     try {
+      await this.ensureSlots();
       const request: notificationManager.NotificationRequest = {
         id: 2001,
         content: {
@@ -148,7 +180,8 @@ export class NotificationPushService {
             text: content
           }
         },
-        notificationSlotType: notificationManager.SlotType.SERVICE_INFORMATION
+        notificationSlotType: notificationManager.SlotType.SERVICE_INFORMATION,
+        groupName: GROUP_NAME
       };
       await notificationManager.publish(request);
     } catch (error) {

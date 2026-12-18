@@ -9,7 +9,7 @@
 [![HarmonyOS NEXT](https://img.shields.io/badge/HarmonyOS%20NEXT-API%2026-1f6feb?style=flat-square)](https://developer.huawei.com/consumer/cn/)
 [![ArkTS](https://img.shields.io/badge/ArkTS-ArkUI-00b4d8?style=flat-square)](https://developer.huawei.com/consumer/cn/arkts/)
 [![Stage Model](https://img.shields.io/badge/Stage%20Model-AbilityKit-6a4c93?style=flat-square)](#-目录结构)
-[![Version](https://img.shields.io/badge/version-2.2.0%20(2200000)-success?style=flat-square)](#-版本与基线)
+[![Version](https://img.shields.io/badge/version-2.3.0%20(2300000)-success?style=flat-square)](#-版本与基线)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](#-许可证)
 
 </div>
@@ -43,7 +43,7 @@ Whisper Pro 是「群聊通知智能整理」应用的 **Pro 分叉仓**，定�
 - 版本线：**2.3.0**（versionCode `2300000`）；2.2.0 基线保留在分支 `feat/v2.2.0-optimization`
 - 开源仓库：`qingyan-whisper-pro`，组织 **EXtreameChallenge**，同步镜像 GitHub / Gitee / GitCode 三平台
 - 数据架构：**本地优先**——通知与情报数据仅存本机；仅「华为账号登录 / 授权 / 撤销授权」经 Account Kit 联网获取账号标识（UnionID），2.3.0 起声明 `INTERNET` + `GET_NETWORK_INFO`；本地离线账号始终作为兜底
-- 2.3.0 更新：华为账号登录（Account Kit `LoginWithHuaweiIDButton` LoginType.ID + 静默/资料获取，UnionID 仅映射本机档案、不建云账号）+ 本地离线账号兜底 + 隐私政策 v1.1；详见 `docs/CHANGELOG-2.3.0.md`
+- 2.3.0 更新：华为账号登录（Account Kit `LoginWithHuaweiIDButton` LoginType.ID + 静默/资料获取，UnionID 仅映射本机档案、不建云账号）+ 本地离线账号兜底 + 隐私政策 v1.1；**2.3.0 收口**：修复 2.2.0 审查 5 项（通知监听自动挂提醒 / 完成·删除联动取消提醒与日历 / 账号数据按 `owner_account_id` 行级隔离（DB v11）/ Dock 沉浸材质真实探测+实色兜底 / ASR 离线降级提示与意图共享口径）+ 鸿蒙 7 通知渠道/分组/角标 + 手表方案（代理提醒/通知同步/日历同步，不做表端应用）；详见 `docs/CHANGELOG-2.3.0.md`、`docs/HARMONYOS7-FEATURES-2.3.0.md`、`docs/USER-ACTIONS-2.3.0.md`
 - 2.2.0 更新（11 项）：深色中性紫黑重绘 + 6 套主题；本地账号登录/注册；语音输入/朗读/分享（小艺多维度）；一次粘贴多条消息预览拆分；6 步新手引导；提炼防照搬原文；实体解析扩至 12 类；8 种记录消息触发方式（快捷方式/通知按钮/服务卡片等；摇一摇已按用户要求移除）；待办提醒/日历/每日闹钟/.ics；Dock 毛玻璃与沉浸光感参数补全。详见 `docs/CHANGELOG-2.2.0.md`
 
 ---
@@ -98,7 +98,7 @@ Pro 仓验证过的功能，要下放回上架版，必须依次通过三道闸�
 
 | 方向 | 状态与边界 |
 |---|---|
-| AI 问答 / 本地助理 | 📋 规划中；联网调用大模型端点的能力属第二批，**本仓当前默认纯单机**，不在第一批范围 |
+| AI 问答 / 本地助理 | 📋 规划中；联网调用大模型端点的能力属第二批，**当前仅华为账号登录（Account Kit）会联网**，网络不可用时回退本地账号 |
 | 端侧语义能力增强、平板/PC 布局适配等 | 📋 规划中，优先级以 Issue 与路线图为准 |
 
 > 路线图是方向不是承诺；标注"进行中/规划中"的能力不代表已可用。
@@ -111,9 +111,10 @@ Pro 仓验证过的功能，要下放回上架版，必须依次通过三道闸�
 - **语言 / UI**：ArkTS / ArkUI，Stage Model（AbilityKit）
 - **构建**：DevEco Studio + hvigor 构建体系
 - **本地规则引擎**：`RuleClassifier`（端侧分类，离线可用）
-- **数据存储**：sqlite（`DatabaseHelper` + DAO 层），数据仅存本机
+- **数据存储**：sqlite（`DatabaseHelper` v11 + DAO 层），业务表按 `owner_account_id` 行级账号隔离（`DataScope`：登录账号 / 未登录 guest；首次账号登录一次性认领旧数据）
 - **服务卡片**：`WidgetCard` / `FormAbility`
-- **架构约束**：纯单机，无 `INTERNET` 权限
+- **联网边界**：本地优先；仅华为账号登录/授权/撤销授权声明 `INTERNET` + `GET_NETWORK_INFO`
+- **自测**：`node scripts/selftest/run-message-split-test.mjs`（逐条断言 + 非零退出码）
 
 ---
 
@@ -191,7 +192,9 @@ qingyan-whisper-pro/
 
 - 通知、情报、待办全部存本机数据库，**默认不上传**；
 - 2.3.0 起声明 `INTERNET` + `GET_NETWORK_INFO`，仅在华为账号登录 / 授权 / 撤销授权时对接华为账号服务获取 UnionID（可选头像昵称），不建云侧账号、不上传业务数据；`module.json5` 的 `client_id` 为占位值，需在 AGC 替换为真实 Client ID 后方可跑通真实登录；
+- 账号数据隔离：本地 SQLite 按 `owner_account_id` 行级隔离（本地账号 / 华为账号映射档案 / 未登录 guest）；退出登录切回 guest、注销账号物理删除该账号名下业务数据，不影响其他账号；
 - 联网调用大模型等第二批能力仍未实现，落地前不会发起除华为账号登录外的联网请求；
+- 需用户本人完成的 AGC/指纹/Client ID/真机验证事项见 `docs/USER-ACTIONS-2.3.0.md`；
 - 仓库不夹带签名口令、密钥、证书、访问令牌、个人隐私数据或本机绝对路径。
 
 ---

@@ -2,6 +2,8 @@ import { IntelligenceDao } from '../database/IntelligenceDao';
 import { IntelligenceItem } from '../models/IntelligenceItem';
 import { router, promptAction, TextModifier } from '@kit.ArkUI';
 import { emitter } from '@kit.BasicServicesKit';
+import { common } from '@kit.AbilityKit';
+import { TodoSideEffectService } from '../services/TodoSideEffectService';
 import { ErrorState } from '../components/ErrorState';
 import { EmptyState } from '../components/EmptyState';
 import { Radius, ShadowToken, Typography, Layout, getThemeAccent } from '../constants/DesignTokens';
@@ -237,6 +239,9 @@ export struct TodoPage {
     try {
       if (target) {
         await this.intelligenceDao.markAsCompleted(item.id);
+        // 2.3.0 收口（R8）：完成待办后取消已发布的代理提醒并移出系统日历（失败不阻断主链路）
+        await TodoSideEffectService.getInstance().clearTodoSideEffects(
+          getContext(this) as common.Context, item.id);
       } else {
         await this.intelligenceDao.markAsUncompleted(item.id);
       }
@@ -447,6 +452,8 @@ export struct TodoPage {
     if (completed && this.focusTaskId >= 0) {
       try {
         await this.intelligenceDao.markAsCompleted(this.focusTaskId);
+        await TodoSideEffectService.getInstance().clearTodoSideEffects(
+          getContext(this) as common.Context, this.focusTaskId);
         this.refreshData();
         promptAction.showToast({ message: '已标记完成' });
       } catch (error) {
@@ -618,6 +625,8 @@ export struct TodoPage {
   private async doDelete(id: number): Promise<void> {
     try {
       await this.intelligenceDao.deleteById(id);
+      // 2.3.0 收口（R8）：删除待办后取消已发布的代理提醒并移出系统日历
+      await TodoSideEffectService.getInstance().clearTodoSideEffects(getContext(this) as common.Context, id);
       if (this.editId === id) {
         this.cancelEdit();
       }

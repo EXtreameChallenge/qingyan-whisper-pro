@@ -5,7 +5,7 @@
 
 ## 一、项目用途与双版本战略
 
-Whisper Pro 是 HarmonyOS 应用「群聊通知智能整理」的 **Pro 分叉仓**，定位为全功能试验田：新功能、优化、试验只在本仓落地。应用显示名 **Whisper Pro**（不含"轻言"字样），包名 `com.notification.intelligence.pro`，版本线 **2.2.0**（versionCode `2200000`）。
+Whisper Pro 是 HarmonyOS 应用「群聊通知智能整理」的 **Pro 分叉仓**，定位为全功能试验田：新功能、优化、试验只在本仓落地。应用显示名 **Whisper Pro**（不含"轻言"字样），包名 `com.notification.intelligence.pro`，版本线 **2.3.0**（versionCode `2300000`）。
 
 产品线另有上架版仓库 `qingyan-whisper`（应用名「轻言Whisper」），是减法过审版，**已冻结**，只接收审核驳回修复。功能下放路径为 **Pro → 上架版，单向流动，上架版永不回流**；下放须过三道闸：稳定（回归通过）/ 合规（华为上架审核红线）/ 资质（如 AI 生成服务资质）。
 
@@ -32,7 +32,9 @@ screenshots/                               # README 截图
 build-profile.json5.example                # 签名配置脱敏模板
 ```
 
-技术栈：HarmonyOS NEXT（API 26）/ ArkTS / ArkUI，Stage Model；本地规则引擎 `RuleClassifier`；sqlite（`DatabaseHelper` / DAO）。
+技术栈：HarmonyOS NEXT（API 26）/ ArkTS / ArkUI，Stage Model；本地规则引擎 `RuleClassifier`；sqlite（`DatabaseHelper` v11 / DAO，DB v11 起三张业务表（`notification_item`/`intelligence_item`/`chat_message`）带 `owner_account_id`，`utils/DataScope.ets` 统一 owner，DAO 读写按 owner 过滤）。
+自测命令：`node scripts/selftest/run-message-split-test.mjs`（断言 + 退出码，日志写 `.workbuddy/selftest-*.log`）。
+2.3.0 收口文档：`docs/PLAN-2.3.0-CLOSURE.md`、`docs/HARMONYOS7-FEATURES-2.3.0.md`、`docs/USER-ACTIONS-2.3.0.md`（需用户本人操作：AGC/指纹/client_id/真机验证）。
 数据与联网边界：数据本地优先，业务数据不落云；**2.3.0 起声明 `INTERNET` + `GET_NETWORK_INFO`，仅用于华为账号登录（Account Kit：`LoginWithHuaweiIDButton` LoginType.ID / 静默登录 / profile / 撤销授权）获取 UnionID**；本地离线账号（`AccountService`）始终作为兜底；`module.json5` 的 `client_id` 当前为占位值，需 AGC 真实 Client ID 才能跑通真实登录；华为账号只做本机档案映射（`external_account_mapping`），不建云侧账号体系。个人开发者主体不可用「一键登录 / 手机号 scope」（需企业资质）。
 
 ## 三、构建与运行
@@ -56,6 +58,6 @@ build-profile.json5.example                # 签名配置脱敏模板
 
 ## 五、功能边界
 
-- **第一批回补（进行中，尚未完成）**：应用锁 / 生物识别、摇一摇（加速度计传感器）、ChatPage 对话页。
+- **第一批回补（进行中）**：应用锁 / 生物识别、ChatPage 对话页（摇一摇及 `ACCELEROMETER` 权限已按用户要求移除）。2.2.0 已交付 11 项优化（`feat/v2.2.0-optimization`）；2.3.0 交付华为账号登录 + 2.2.0 审查 5 项修复 + 鸿蒙 7 通知渠道/分组/角标 + 手表方案映射（见 `docs/CHANGELOG-2.3.0.md`）。
 - **第二批规划（尚未开工）**：AI 问答 / 本地助理；**联网调用大模型端点的能力属第二批**，不得在未确认前引入除华为账号登录（Account Kit）之外的联网能力或外部端点调用。
 - 文档与代码中标注"进行中 / 规划中"的能力不得描述为已可用。

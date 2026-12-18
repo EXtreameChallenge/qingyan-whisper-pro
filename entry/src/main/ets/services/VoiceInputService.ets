@@ -19,6 +19,10 @@ const CHUNK_BYTES: number = 1280;
  *    `writeAudio` 喂给 speechRecognizer；`finish` 后最终结果经 onResult 回传。
  * 3. 所有异常只记日志并经 onState('error', msg) 降级，不抛穿业务主链路。
  * 4. 单例；页面退出必须调 shutdown() 释放引擎与采集器。
+ * 5. 离线边界（2.3.0 收口 R3）：CoreSpeechKit 的 `online: 1` 表示使用系统预置的端侧中文模型
+ *    （模型由系统 HOTA/小艺侧提供，App 不打包、不联网下载）；若设备未预置该离线模型，
+ *    `createEngine` / `startListening` / `onError` 会失败。本服务统一通过 describeAsrError()
+ *    转为中文降级提示（含「请改用键盘输入」），不伪造识别结果、不静默失败。
  */
 export class VoiceInputService {
   private static instance: VoiceInputService | null = null;
@@ -105,9 +109,30 @@ export class VoiceInputService {
       const err = error as BusinessError;
       hilog.error(DOMAIN, TAG, 'start failed code=%{public}d msg=%{public}s', err.code, err.message);
       this.teardown();
-      this.safeState('error', err.message);
+      this.safeState('error', this.describeAsrError(err.code, err.message));
       return false;
     }
+  }
+
+  /**
+   * R3 离线边界降级文案：把系统/引擎错误码与原始消息转成用户能看懂的中文提示，
+   * 离线模型不可用或设备不支持时明确引导改用键盘输入（不静默、不伪造结果）。
+   */
+  private describeAsrError(code: number, raw: string): string {
+    const msg: string = raw === undefined || raw === null ? '' : raw;
+    const lower: string = msg.toLowerCase();
+    if (lower.indexOf('offline') >= 0 || lower.indexOf('model') >= 0
+      || lower.indexOf('not supported') >= 0 || lower.indexOf('not installed') >= 0
+      || lower.indexOf('unsupported') >= 0) {
+      return '离线语音模型不可用，请改用键盘输入';
+    }
+    if (lower.indexOf('permission') >= 0 || code === 201) {
+      return '需要麦克风权限，请在系统设置中允许后重试';
+    }
+    if (code !== undefined && code !== null && code !== 0) {
+      return '语音识别暂不可用（错误码 ' + code + '），请改用键盘输入';
+    }
+    return msg.length > 0 ? msg : '语音识别暂不可用，请改用键盘输入';
   }
 
   /** 停止识别并安全收尾：停止采集循环、结束识别、释放采集器与引擎，不抛错。 */
@@ -163,7 +188,7 @@ export class VoiceInputService {
       },
       onError: (sid: string, errorCode: number, errorMessage: string): void => {
         hilog.error(DOMAIN, TAG, 'asr onError code=%{public}d msg=%{public}s', errorCode, errorMessage);
-        this.safeState('error', errorMessage);
+        this.safeState('error', this.describeAsrError(errorCode, errorMessage));
         this.teardown();
       }
     });

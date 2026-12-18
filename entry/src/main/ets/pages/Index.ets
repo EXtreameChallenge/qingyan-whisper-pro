@@ -10,7 +10,7 @@ import { subscribeDataChanged, unsubscribeDataChanged, notifyDataChanged } from 
 import { TextModifier, uiMaterial } from '@kit.ArkUI';
 import { promptAction, router } from '@kit.ArkUI';
 import { vibrator } from '@kit.SensorServiceKit';
-import { pasteboard, emitter } from '@kit.BasicServicesKit';
+import { pasteboard, emitter, deviceInfo } from '@kit.BasicServicesKit';
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { picker, fileIo } from '@kit.CoreFileKit';
 import { NotificationListenerService } from '../services/NotificationListenerService';
@@ -164,7 +164,8 @@ struct Index {
   };
   /** 首页分类标签（R19：由 Tabs 改为标签行，避免 Tabs 内嵌 List 造成嵌套滚动） */
   private categoryLabels: string[] = ['全部', '@我', '待办', '重要', '其他'];
-  private materialAvailable: boolean = false;
+  /** 2.3.0 收口（R9）：Dock 沉浸材质是否可用（false 时走 .barBackgroundColor 主题实色兜底） */
+  @Local materialAvailable: boolean = false;
   private notificationListener: NotificationListenerService = new NotificationListenerService();
   private navStack: NavPathStack = new NavPathStack();
   private intelligenceDao: IntelligenceDao = new IntelligenceDao();
@@ -495,22 +496,43 @@ struct Index {
   }
 
   /**
-   * 材质三层防线（API 26 版实现已移除，见下）：
-   * 1) API 版本闸门：API 26 以下不引用材质构造，直接走主题化实色兜底；
-   * 2) 配置意图层：getMaterialInfo() 仅读取应用配置（是否禁用材质），不证明设备可渲染材质；
-   * 3) 运行时层：try 构造 ImmersiveMaterial 对象，构造抛错则兜底 undefined。
-   * 任一层失败都收敛到 materialAvailable=false，由实色背景双保险兜底。
-   *
-   * ⚠️ ENV-FIX-20261117：本机工具链为 HarmonyOS 6.0.2 / API 22，`uiMaterial`(@kit.ArkUI)、
-   * `deviceInfo.apiAvailable`、`NavigationAttribute.systemMaterial` 三个符号在 API 22 SDK 中
-   * 均不存在，编译期无法通过（ArkTS 是静态链接，不能靠运行时 if 绕过）。故此处收敛为恒 false，
-   * 标题栏走 color_titlebar_glass 半透明兜底（与原先"材质不可用"分支完全一致，非新增降级）。
-   * 恢复条件：换回 API 26 SDK 后，把本函数还原为 getMaterialInfo()/ImmersiveMaterial 三段探测，
-   * 并恢复 `.systemMaterial(...)` 属性与字段声明。原文备份：
-   * `.agent-collaboration/backups/env-fix-20261117/Index.ets.bak`（L353-399 与 L955）。
+   * Dock 材质运行时探测（2.3.0 收口 R9：SDK 已升级到 API 26，恢复真实探测，不再恒 false）。
+   * 三层防线：
+   * 1) API 版本闸门：deviceInfo.apiAvailable('26.0.0') 为 false 时直接走实色兜底；
+   * 2) 配置意图层：uiMaterial.getMaterialInfo().state === MaterialState.DISABLE 时走实色兜底；
+   * 3) 运行时层：try 构造 ImmersiveMaterial 探测，抛错视为设备不支持 → 实色兜底。
+   * 任一层失败都收敛到 materialAvailable=false，由 .barBackgroundColor 主题卡片色兜底，
+   * 并让 systemMaterial 传 undefined（不引用材质），避免低算力/老设备白底或崩溃。
    */
   private detectMaterial(): void {
-    this.materialAvailable = false;
+    let apiOk: boolean = false;
+    try {
+      apiOk = deviceInfo.apiAvailable('26.0.0');
+    } catch (error) {
+      apiOk = false;
+    }
+    if (!apiOk) {
+      this.materialAvailable = false;
+      return;
+    }
+    try {
+      const info: uiMaterial.MaterialInfo = uiMaterial.getMaterialInfo();
+      if (info.state === uiMaterial.MaterialState.DISABLE) {
+        this.materialAvailable = false;
+        return;
+      }
+    } catch (error) {
+      this.materialAvailable = false;
+      return;
+    }
+    try {
+      const probe: uiMaterial.ImmersiveMaterial = new uiMaterial.ImmersiveMaterial({
+        style: uiMaterial.ImmersiveStyle.THIN
+      });
+      this.materialAvailable = probe instanceof uiMaterial.ImmersiveMaterial;
+    } catch (error) {
+      this.materialAvailable = false;
+    }
   }
 
   /** 从系统设置 / 后台返回时重检权限，并刷新列表 */
@@ -1103,6 +1125,16 @@ struct Index {
 
     // W5-FIX②b：导入前先记情报条数；提炼后若一条新记录都没产生，给出空态提示。
     const beforeCount: number = await this.intelligenceDao.countAll();
+    // 2.3.0 收口（R11）：记录导入前的已有 id，导入后按差集找出本批全部新增条目
+    const beforeIds: Set<number> = new Set<number>();
+    try {
+      const beforeItems: IntelligenceItem[] = await this.intelligenceDao.getAll();
+      for (let i = 0; i < beforeItems.length; i++) {
+        beforeIds.add(beforeItems[i].id);
+      }
+    } catch (snapError) {
+      console.warn('Snapshot before-import ids failed: ' + String(snapError));
+    }
     let failCount: number = 0;
     try {
       for (let i = 0; i < messages.length; i++) {
@@ -1136,17 +1168,30 @@ struct Index {
             category: newest.category.toString(),
             dueTime: newest.dueTime
           });
-          if (newest.category === IntelligenceCategory.TODO && !newest.isCompleted
-            && newest.dueTime.trim().length > 0) {
-            const remindOp = await ReminderService.getInstance().scheduleForTodo(hostCtx, {
-              todoId: newest.id,
-              title: newest.actionItem.length > 0 ? newest.actionItem : newest.summary,
-              dueTime: newest.dueTime,
-              location: newest.location,
-              summary: newest.summary
-            });
-            if (!remindOp.ok) {
-              console.warn('Auto reminder skipped: ' + remindOp.message);
+        }
+        // 2.3.0 收口（R11）：本批新增的每一条「未完成且带截止时间」的 TODO 都挂提醒，
+        // 不再只处理最新一条（批量粘贴多条含待办时之前的会漏挂）
+        if (hostCtx && added > 0) {
+          const afterItems: IntelligenceItem[] = await this.intelligenceDao.getAll();
+          const reminded: Set<number> = new Set<number>();
+          for (let i = 0; i < afterItems.length; i++) {
+            const item: IntelligenceItem = afterItems[i];
+            if (beforeIds.has(item.id) || reminded.has(item.id)) {
+              continue;
+            }
+            reminded.add(item.id);
+            if (item.category === IntelligenceCategory.TODO && !item.isCompleted
+              && item.dueTime.trim().length > 0) {
+              const remindOp = await ReminderService.getInstance().scheduleForTodo(hostCtx, {
+                todoId: item.id,
+                title: item.actionItem.length > 0 ? item.actionItem : item.summary,
+                dueTime: item.dueTime,
+                location: item.location,
+                summary: item.summary
+              }, false);
+              if (!remindOp.ok) {
+                console.warn('Auto reminder skipped: ' + remindOp.message);
+              }
             }
           }
         }
@@ -1323,15 +1368,19 @@ struct Index {
           // 全功能参数：材质赋色（低 alpha 主题紫，纯不透明会遮挡滤镜故必须带透明）+
           // 阴影 + 交互 + 光感反馈跟随主题强调色（高/中算力可见，低算力自动降级）。
           // colorInvert 保持 false：图标/文字走手动双态资源对，硬编码白色不参与自动反色。
-          systemMaterial: new uiMaterial.ImmersiveMaterial({
+          // 2.3.0 收口（R9）：运行时探测通过才挂官方沉浸材质，否则 systemMaterial 不传，
+          // 由下方 .barBackgroundColor 主题卡片实色兜底。
+          systemMaterial: this.materialAvailable ? new uiMaterial.ImmersiveMaterial({
             style: uiMaterial.ImmersiveStyle.THIN,
             materialColor: this.isDark ? '#26C99BE8' : '#1A6D28A6',
             colorInvert: false,
             applyShadow: true,
             interactive: true,
             lightEffect: { color: this.tone.accent }
-          })
+          }) : undefined
         })
+        // 2.3.0 收口（R9）实色兜底：材质不可用时 Dock 背板用主题卡片色，保证可读性；可用时透明交给材质渲染
+        .barBackgroundColor(this.materialAvailable ? Color.Transparent : $r('app.color.color_bg_card'))
         .onChange((index: number) => {
           if (this.currentTab !== index) {
             this.currentTab = index;

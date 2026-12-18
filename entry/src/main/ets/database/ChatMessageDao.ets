@@ -1,5 +1,6 @@
 import { DatabaseHelper, formatDbError } from './DatabaseHelper';
 import { ChatRecord } from '../models/ChatRecord';
+import { DataScope } from '../utils/DataScope';
 import { relationalStore } from '@kit.ArkData';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 
@@ -33,6 +34,11 @@ export class ChatMessageDao {
     this.db = DatabaseHelper.getInstance()!;
   }
 
+  /** 当前数据所有者（2.3.0 收口：按 owner_account_id 做账号数据隔离） */
+  private owner(): string {
+    return DataScope.getInstance().getOwnerId();
+  }
+
   /** 插入一条消息，返回自增 id；失败抛错由调用方决定是否吞掉（不能因落库失败影响聊天） */
   async insert(record: ChatRecord): Promise<number> {
     try {
@@ -41,7 +47,8 @@ export class ChatMessageDao {
         'session_id': record.sessionId,
         'role': record.role,
         'content': record.content,
-        'timestamp': record.timestamp
+        'timestamp': record.timestamp,
+        'owner_account_id': this.owner()
       };
       const rowId: number = await store.insert(TABLE, bucket);
       if (rowId <= 0) {
@@ -60,7 +67,7 @@ export class ChatMessageDao {
     try {
       const store = this.db.getStore();
       const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates(TABLE);
-      predicates.equalTo('session_id', sessionId);
+      predicates.equalTo('session_id', sessionId).and().equalTo('owner_account_id', this.owner());
       // 先按 DESC 取最近 limit 条，再在内存里反转成升序
       predicates.orderByDesc('timestamp');
       predicates.orderByDesc('id');
@@ -84,7 +91,7 @@ export class ChatMessageDao {
     try {
       const store = this.db.getStore();
       const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates(TABLE);
-      predicates.equalTo('session_id', sessionId);
+      predicates.equalTo('session_id', sessionId).and().equalTo('owner_account_id', this.owner());
       await store.delete(predicates);
       hilog.info(DOMAIN, TAG, 'cleared session %{public}s', sessionId);
     } catch (error) {
@@ -98,7 +105,7 @@ export class ChatMessageDao {
     try {
       const store = this.db.getStore();
       const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates(TABLE);
-      predicates.equalTo('session_id', sessionId);
+      predicates.equalTo('session_id', sessionId).and().equalTo('owner_account_id', this.owner());
       const result: relationalStore.ResultSet = await store.query(predicates, ['id']);
       const count: number = result.rowCount;
       result.close();
@@ -121,9 +128,10 @@ export class ChatMessageDao {
       const store = this.db.getStore();
       const sql: string =
         'SELECT session_id, content, timestamp FROM chat_message ' +
-        'WHERE id IN (SELECT MAX(id) FROM chat_message GROUP BY session_id) ' +
+        'WHERE owner_account_id = ? AND id IN (SELECT MAX(id) FROM chat_message WHERE owner_account_id = ? GROUP BY session_id) ' +
         'ORDER BY timestamp DESC LIMIT ?';
-      const result: relationalStore.ResultSet = await store.querySql(sql, [limit]);
+      const owner: string = this.owner();
+      const result: relationalStore.ResultSet = await store.querySql(sql, [owner, owner, limit]);
       const out: ChatSessionBrief[] = [];
       while (result.goToNextRow()) {
         const brief: ChatSessionBrief = {
@@ -137,7 +145,8 @@ export class ChatMessageDao {
       result.close();
       // 条数单独取：一次聚合查询拿全会话计数，避免 N 次 countBySession
       const cntResult: relationalStore.ResultSet =
-        await store.querySql('SELECT session_id, COUNT(*) AS c FROM chat_message GROUP BY session_id');
+        await store.querySql('SELECT session_id, COUNT(*) AS c FROM chat_message WHERE owner_account_id = ? GROUP BY session_id',
+          [owner]);
       const counts: Map<string, number> = new Map();
       while (cntResult.goToNextRow()) {
         counts.set(cntResult.getString(0), cntResult.getLong(1));

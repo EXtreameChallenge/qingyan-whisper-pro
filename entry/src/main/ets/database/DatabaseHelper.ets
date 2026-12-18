@@ -7,7 +7,8 @@ const TAG = 'DatabaseHelper';
 const DB_NAME = 'notification_intelligence.db';
 // R39：8 → 9，新增 intelligence_item.is_demo（演示数据标记列）
 // R3-§5.3：9 → 10，新增 intelligence_item.entities（实体 JSON 列，DEFAULT '{}'）
-const DB_VERSION = 10;
+// 2.3.0 收口（R2 数据隔离）：10 → 11，三张业务表新增 owner_account_id（行级账号隔离，DEFAULT '' = 旧数据待认领）
+const DB_VERSION = 11;
 
 /**
  * 期望的表结构（不含自增主键 id）。ENG-005：迁移改为按 PRAGMA table_info 的
@@ -33,6 +34,8 @@ const REQUIRED_COLUMNS: ColumnSpec[] = [
   { table: 'notification_item', column: 'raw_text', definition: "TEXT DEFAULT ''" },
   { table: 'notification_item', column: 'is_processed', definition: 'INTEGER DEFAULT 0' },
   { table: 'notification_item', column: 'source_type', definition: "TEXT DEFAULT ''" },
+  // 2.3.0 收口：数据所有者（guest / accountId）；老库 ADD COLUMN DEFAULT ''，首次账号登录时由 DataScope 认领
+  { table: 'notification_item', column: 'owner_account_id', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'intelligence_item', column: 'notification_id', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'intelligence_item', column: 'category', definition: "TEXT NOT NULL DEFAULT 'OTHER'" },
   { table: 'intelligence_item', column: 'summary', definition: "TEXT DEFAULT ''" },
@@ -57,12 +60,14 @@ const REQUIRED_COLUMNS: ColumnSpec[] = [
   { table: 'intelligence_item', column: 'is_demo', definition: 'INTEGER DEFAULT 0' },
   // R3 §5.3：实体 JSON 列。规则 + 端侧 NLP 合并去重后序列化；老库逐列 ALTER 补齐（幂等）。
   { table: 'intelligence_item', column: 'entities', definition: "TEXT DEFAULT '{}'" },
+  { table: 'intelligence_item', column: 'owner_account_id', definition: "TEXT NOT NULL DEFAULT ''" },
   // R24：AI 助理聊天记录。会话维度用 session_id，当前单会话固定 'default'，
   // 字段先留好，将来做多会话不必再迁移。
   { table: 'chat_message', column: 'session_id', definition: "TEXT NOT NULL DEFAULT 'default'" },
   { table: 'chat_message', column: 'role', definition: "TEXT NOT NULL DEFAULT 'user'" },
   { table: 'chat_message', column: 'content', definition: "TEXT NOT NULL DEFAULT ''" },
-  { table: 'chat_message', column: 'timestamp', definition: 'INTEGER NOT NULL DEFAULT 0' }
+  { table: 'chat_message', column: 'timestamp', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'chat_message', column: 'owner_account_id', definition: "TEXT NOT NULL DEFAULT ''" }
 ];
 
 /**
@@ -139,7 +144,10 @@ export class DatabaseHelper {
       'CREATE INDEX IF NOT EXISTS idx_intel_timestamp ON intelligence_item(timestamp)',
       'CREATE INDEX IF NOT EXISTS idx_intel_category_ts ON intelligence_item(category, timestamp)',
       'CREATE INDEX IF NOT EXISTS idx_intel_completed ON intelligence_item(is_completed, timestamp)',
-      'CREATE INDEX IF NOT EXISTS idx_chat_session_ts ON chat_message(session_id, timestamp)'
+      'CREATE INDEX IF NOT EXISTS idx_chat_session_ts ON chat_message(session_id, timestamp)',
+      'CREATE INDEX IF NOT EXISTS idx_intel_owner_ts ON intelligence_item(owner_account_id, timestamp)',
+      'CREATE INDEX IF NOT EXISTS idx_notif_owner_ts ON notification_item(owner_account_id, timestamp)',
+      'CREATE INDEX IF NOT EXISTS idx_chat_owner_session ON chat_message(owner_account_id, session_id)'
     ];
     for (const sql of indexSqls) {
       try {
@@ -168,7 +176,8 @@ export class DatabaseHelper {
         timestamp INTEGER NOT NULL,
         raw_text TEXT,
         is_processed INTEGER DEFAULT 0,
-        source_type TEXT DEFAULT ''
+        source_type TEXT DEFAULT '',
+        owner_account_id TEXT NOT NULL DEFAULT ''
       )
     `;
 
@@ -193,6 +202,7 @@ export class DatabaseHelper {
         priority INTEGER DEFAULT 0,
         is_demo INTEGER DEFAULT 0,
         entities TEXT DEFAULT '{}',
+        owner_account_id TEXT NOT NULL DEFAULT '',
         FOREIGN KEY (notification_id) REFERENCES notification_item(id)
       )
     `;
@@ -205,7 +215,8 @@ export class DatabaseHelper {
         session_id TEXT NOT NULL DEFAULT 'default',
         role TEXT NOT NULL,
         content TEXT NOT NULL DEFAULT '',
-        timestamp INTEGER NOT NULL DEFAULT 0
+        timestamp INTEGER NOT NULL DEFAULT 0,
+        owner_account_id TEXT NOT NULL DEFAULT ''
       )
     `;
 

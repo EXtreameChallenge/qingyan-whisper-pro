@@ -1,5 +1,7 @@
 import { promptAction, router } from '@kit.ArkUI';
+import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { TodoSideEffectService } from '../services/TodoSideEffectService';
 import { ApiClientService, ChatCompleteResult } from '../services/ApiClientService';
 import { IntelligenceDao } from '../database/IntelligenceDao';
 import { NotificationDao } from '../database/NotificationDao';
@@ -199,6 +201,9 @@ export struct TodoDetail {
     try {
       if (next) {
         await this.todoDao.markAsCompleted(this.taskIdReal);
+        // 2.3.0 收口（R8）：标记完成 → 取消代理提醒并移出系统日历（失败不阻断完成）
+        await TodoSideEffectService.getInstance().clearTodoSideEffects(
+          getContext(this) as common.Context, this.taskIdReal);
       } else {
         await this.todoDao.markAsUncompleted(this.taskIdReal);
       }

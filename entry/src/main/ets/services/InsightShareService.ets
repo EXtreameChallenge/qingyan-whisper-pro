@@ -25,11 +25,14 @@ export interface InsightSharePayload {
 /**
  * 小艺建议意图共享（IntentsKit）。
  *
- * 边界：
- * 1. 端侧 `shareIntent` 接口可离线调用；分发到小艺建议/搜索/事件提醒的效果，
- *    以及平台登记、账号环境，NOT VERIFIED（见交付报告）。
- * 2. 全程 try/catch：上报失败只记 hilog，不返回错误、不阻断入库与提炼主链路。
- * 3. 实体里只放摘要/分类/时间，不塞消息原文。
+ * 边界（2.3.0 收口 R4 口径，与独立审查 R4 结论一致）：
+ * 1. 平台登记边界：意图共享分发到小艺建议/搜索/事件提醒，需要在华为意图框架平台完成
+ *    意图注册与联调（需 AGC 开发者身份、签名一致、平台配置）。本项目为个人开发者本地
+ *    自用构建，**不做平台登记**，也不伪造 `insight_intent.json` 声明文件；
+ *    因此线上「小艺建议展示」效果 **NOT VERIFIED**，不作为交付承诺。
+ * 2. 端侧 `shareIntent` 可调用；平台未登记时系统返回错误码（如 1000101101），
+ *    全程 try/catch：失败只记 hilog 一次，静默降级，不返回错误、不阻断入库/提炼主链路。
+ * 3. 实体里只放摘要/分类/时间/本地 id，不塞消息原文。
  */
 export class InsightShareService {
   private static instance: InsightShareService | null = null;
