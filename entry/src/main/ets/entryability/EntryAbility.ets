@@ -275,8 +275,9 @@ export default class EntryAbility extends UIAbility {
 
     // 4) AI 服务初始化已移至首屏加载之后后台执行（见 onWindowStageCreate）。
 
-    // 通知监听由 NotificationListenerService 承接（授权入口在首页「去开启」按钮中由用户主动触发）。
-    hilog.info(DOMAIN, TAG, 'Notification listener active');
+    // 消息收录由 NotificationListenerService 承接：仅处理主动粘贴/安全剪贴板/系统分享/语音确认后的文本，
+    // 不读取其他应用通知（HarmonyOS 的 SUBSCRIBE_NOTIFICATION 仅对企业穿戴应用开放）。
+    hilog.info(DOMAIN, TAG, 'Notification ingest service ready (manual/share channels only)');
     return result;
   }
 

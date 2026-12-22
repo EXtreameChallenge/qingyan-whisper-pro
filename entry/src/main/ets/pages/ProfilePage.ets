@@ -142,30 +142,7 @@ export struct ProfilePage {
     }
   }
 
-  /**
-   * R25-D1：开启应用锁时的风险提示。
-   * 设备没有生物识别又没设密码，就只剩「模拟验证」——虽不会死锁但等于没锁，
-   * 这里主动把用户推到密码设置页。
-   */
-  private async onLockEnabled(): Promise<void> {
-    this.hasAppPassword = await this.pwdService.hasPassword();
-    const bio: boolean = this.lockService.isBiometricAvailable();
-    if (bio && this.hasAppPassword) {
-      promptAction.showToast({ message: '应用锁已开启' });
-      return;
-    }
-    if (!bio && !this.hasAppPassword) {
-      promptAction.showToast({ message: '本机无生物识别，请先设置应用锁密码', duration: 4000 });
-      router.pushUrl({ url: 'pages/AppLockPassword' });
-      return;
-    }
-    if (!bio) {
-      promptAction.showToast({ message: '应用锁已开启，解锁将使用密码' });
-      return;
-    }
-    promptAction.showToast({ message: '应用锁已开启' });
-  }
-
+  
   private async refreshPwdState(): Promise<void> {
     const has: boolean = await this.pwdService.hasPassword();
     if (has !== this.hasAppPassword) {
@@ -193,7 +170,7 @@ export struct ProfilePage {
                   .fontSize(15)
                   .fontWeight(Weight.TITLE)
                   .fontColor($r('app.color.color_text_primary'))
-                Text('开启后每次启动需指纹/面容验证')
+                Text('开启后每次启动需指纹/面容或密码验证')
                   .fontFamily(Typography.SANS_FAMILY)
                   .fontSize(FontSize.MICRO)
                   .fontColor($r('app.color.color_text_tertiary'))
@@ -203,13 +180,29 @@ export struct ProfilePage {
 
               Toggle({ type: ToggleType.Switch, isOn: this.appLock })
                 .selectedColor(this.tone.accent)
-                .onChange((isOn: boolean) => {
-                  this.appLock = isOn;
-                  this.agentPref.setAppLock(isOn);
-                  if (isOn) {
-                    this.onLockEnabled();
-                  } else {
+                .onChange(async (isOn: boolean) => {
+                  if (!isOn) {
+                    this.appLock = false;
+                    await this.agentPref.setAppLock(false);
                     promptAction.showToast({ message: '应用锁已关闭' });
+                    return;
+                  }
+                  // 先校验解锁凭据，避免“开关已开但无生物识别也无密码”落入模拟验证。
+                  const hasPwd: boolean = await this.pwdService.hasPassword();
+                  const hasBio: boolean = this.lockService.isBiometricAvailable();
+                  if (!hasBio && !hasPwd) {
+                    this.appLock = false;
+                    await this.agentPref.setAppLock(false);
+                    promptAction.showToast({ message: '请先设置应用锁密码，再开启应用锁', duration: 4000 });
+                    router.pushUrl({ url: 'pages/AppLockPassword' });
+                    return;
+                  }
+                  this.appLock = true;
+                  await this.agentPref.setAppLock(true);
+                  if (!hasBio) {
+                    promptAction.showToast({ message: '应用锁已开启，解锁将使用密码' });
+                  } else {
+                    promptAction.showToast({ message: '应用锁已开启' });
                   }
                 })
             }

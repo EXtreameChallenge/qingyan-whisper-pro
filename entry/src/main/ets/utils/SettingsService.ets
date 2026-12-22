@@ -187,23 +187,13 @@ export class SettingsService {
 
   async isNotificationPermissionGranted(): Promise<boolean> {
     try {
-      // 真正检测应用的通知权限是否开启
-      const enabled = await notificationManager.isNotificationEnabled();
-      // 同时也检查本地记录的通知监听权限状态
-      const listenerGranted = this.pref ? await this.pref.get('notification_listener_granted', false) as boolean : false;
-      return enabled && listenerGranted;
+      // 只检查本应用的系统通知开关（用于待办提醒/通知栏「记一条」）。
+      // 系统不向普通应用开放读取其他应用通知的权限，不能把本应用通知开关误当成“通知监听已授权”。
+      return await notificationManager.isNotificationEnabled();
     } catch (error) {
       hilog.error(0x0001, 'SettingsService', 'Check notification permission failed: %{public}s', JSON.stringify(error));
       return false;
     }
-  }
-
-  async setNotificationPermissionGranted(granted: boolean): Promise<void> {
-    if (!this.pref) {
-      return;
-    }
-    await this.pref.put('notification_listener_granted', granted);
-    await this.pref.flush();
   }
 
   async getWhitelistKeywords(): Promise<string[]> {

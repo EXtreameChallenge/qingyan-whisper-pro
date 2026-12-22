@@ -18,7 +18,7 @@
     },
     {
       "name": "color_text_tertiary",
-      "value": "#847D8F"
+      "value": "#6F6779"
     },
     {
       "name": "color_bg_page",
@@ -38,11 +38,11 @@
     },
     {
       "name": "color_due_soon",
-      "value": "#F59E0B"
+      "value": "#B45309"
     },
     {
       "name": "color_overdue",
-      "value": "#EF4444"
+      "value": "#D32F2F"
     },
     {
       "name": "color_overdue_bg",
@@ -50,15 +50,15 @@
     },
     {
       "name": "color_tag_mention",
-      "value": "#EF4444"
+      "value": "#D32F2F"
     },
     {
       "name": "color_tag_important",
-      "value": "#F59E0B"
+      "value": "#B45309"
     },
     {
       "name": "color_tag_other",
-      "value": "#847D8F"
+      "value": "#6F6779"
     },
     {
       "name": "color_badge_morning",
@@ -210,15 +210,15 @@
     },
     {
       "name": "color_priority_high",
-      "value": "#EF4444"
+      "value": "#D32F2F"
     },
     {
       "name": "color_priority_medium",
-      "value": "#F59E0B"
+      "value": "#B45309"
     },
     {
       "name": "color_priority_low",
-      "value": "#847D8F"
+      "value": "#6F6779"
     },
     {
       "name": "color_dock_inactive",

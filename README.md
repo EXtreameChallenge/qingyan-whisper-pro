@@ -2,14 +2,14 @@
 
 # Whisper Pro
 
-**群聊通知智能整理 · HarmonyOS 实验性全功能版。**
+**群聊消息智能整理 · HarmonyOS 实验性全功能版。**
 
-不拦截、不打扰，在通知落地的那一刻做本地分拣：过滤噪音 → 提炼重点 → 归类待办 → 沉淀情报。
+不拦截、不打扰，在消息进入应用的那一刻做本地分拣：过滤噪音 → 提炼重点 → 归类待办 → 沉淀情报。
 
 [![HarmonyOS NEXT](https://img.shields.io/badge/HarmonyOS%20NEXT-API%2026-1f6feb?style=flat-square)](https://developer.huawei.com/consumer/cn/)
 [![ArkTS](https://img.shields.io/badge/ArkTS-ArkUI-00b4d8?style=flat-square)](https://developer.huawei.com/consumer/cn/arkts/)
 [![Stage Model](https://img.shields.io/badge/Stage%20Model-AbilityKit-6a4c93?style=flat-square)](#-目录结构)
-[![Version](https://img.shields.io/badge/version-2.3.0%20(2300000)-success?style=flat-square)](#-版本与基线)
+[![Version](https://img.shields.io/badge/version-2.3.1%20(2300001)-success?style=flat-square)](#-版本与基线)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](#-许可证)
 
 </div>
@@ -40,11 +40,11 @@ Whisper Pro 是「群聊通知智能整理」应用的 **Pro 分叉仓**，定�
 
 - 应用显示名：**Whisper Pro**（不含"轻言"字样）
 - 包名（bundleName）：`com.notification.intelligence.pro`
-- 版本线：**2.3.0**（versionCode `2300000`）；2.2.0 基线保留在分支 `feat/v2.2.0-optimization`
+- 版本线：**2.3.1**（versionCode `2300001`）；2.3.0 基线保留在提交 `4a8bb4f`，2.2.0 基线保留在分支 `feat/v2.2.0-optimization`
 - 开源仓库：`qingyan-whisper-pro`，组织 **EXtreameChallenge**，同步镜像 GitHub / Gitee / GitCode 三平台
 - 数据架构：**本地优先**——通知与情报数据仅存本机；仅「华为账号登录 / 授权 / 撤销授权」经 Account Kit 联网获取账号标识（UnionID），2.3.0 起声明 `INTERNET` + `GET_NETWORK_INFO`；本地离线账号始终作为兜底
-- 2.3.0 更新：华为账号登录（Account Kit `LoginWithHuaweiIDButton` LoginType.ID + 静默/资料获取，UnionID 仅映射本机档案、不建云账号）+ 本地离线账号兜底 + 隐私政策 v1.1；**2.3.0 收口**：修复 2.2.0 审查 5 项（通知监听自动挂提醒 / 完成·删除联动取消提醒与日历 / 账号数据按 `owner_account_id` 行级隔离（DB v11）/ Dock 沉浸材质真实探测+实色兜底 / ASR 离线降级提示与意图共享口径）+ 鸿蒙 7 通知渠道/分组/角标 + 手表方案（代理提醒/通知同步/日历同步，不做表端应用）；详见 `docs/CHANGELOG-2.3.0.md`、`docs/HARMONYOS7-FEATURES-2.3.0.md`、`docs/USER-ACTIONS-2.3.0.md`
-- 2.2.0 更新（11 项）：深色中性紫黑重绘 + 6 套主题；本地账号登录/注册；语音输入/朗读/分享（小艺多维度）；一次粘贴多条消息预览拆分；6 步新手引导；提炼防照搬原文；实体解析扩至 12 类；8 种记录消息触发方式（快捷方式/通知按钮/服务卡片等；摇一摇已按用户要求移除）；待办提醒/日历/每日闹钟/.ics；Dock 毛玻璃与沉浸光感参数补全。详见 `docs/CHANGELOG-2.2.0.md`
+- 2.3.0 更新：华为账号登录（Account Kit `LoginWithHuaweiIDButton` LoginType.ID + 静默/资料获取，UnionID 仅映射本机档案、不建云账号）+ 本地离线账号兜底 + 隐私政策 v1.1；**2.3.0 收口**：修复 2.2.0 审查 5 项（消息收录自动挂提醒 / 完成·删除联动取消提醒与日历 / 账号数据按 `owner_account_id` 行级隔离（DB v11）/ Dock 沉浸材质真实探测+实色兜底 / ASR 离线降级提示与意图共享口径）+ 鸿蒙 7 通知渠道/分组/角标 + 手表方案（代理提醒/通知同步/日历同步，不做表端应用）；详见 `docs/CHANGELOG-2.3.0.md`、`docs/HARMONYOS7-FEATURES-2.3.0.md`、`docs/USER-ACTIONS-2.3.0.md`
+- 2.2.0 更新（11 项）：深色中性紫黑重绘 + 6 套主题；本地账号登录/注册；语音输入/朗读/分享（小艺多维度）；一次粘贴多条消息预览拆分；6 步新手引导；提炼防照搬原文；实体解析扩至 12 类；8 种记录消息方式（7 种可用；系统通知自动收录受 HarmonyOS 受限权限约束，界面如实标为未提供；摇一摇已按用户要求移除）；待办提醒/日历/每日闹钟/.ics；Dock 毛玻璃与沉浸光感参数补全。详见 `docs/CHANGELOG-2.2.0.md`
 
 ---
 
@@ -75,7 +75,7 @@ Pro 仓验证过的功能，要下放回上架版，必须依次通过三道闸�
 
 | 能力 | 说明 |
 |---|---|
-| 通知自动分拣 | 通过通知订阅监听读取通知，按 @我 / 待办事项 / 重要通知等类别归档，闲聊噪音不进主视图 |
+| 多通道消息收录 | 通过系统分享 / 圈选文本、粘贴、官方 PasteButton 安全粘贴、语音输入或应用内「记一条」收录消息；按 @我 / 待办事项 / 重要通知等类别归档，闲聊噪音不进主视图。HarmonyOS 的 `SUBSCRIBE_NOTIFICATION` 为仅面向企业穿戴应用的受限权限，普通应用不读取其他应用通知，因此不提供后台自动监听 |
 | 本地规则引擎 | `RuleClassifier` 规则分类 + `OnDeviceNlpService` 端侧处理，离线可用，不依赖联网 |
 | 待办闭环 | 事项查看、详情、历史流水；待办不再只记在脑子里 |
 | 情报洞察 | 会话与成员活跃度、时段分布等统计视图 |
@@ -98,7 +98,8 @@ Pro 仓验证过的功能，要下放回上架版，必须依次通过三道闸�
 
 | 方向 | 状态与边界 |
 |---|---|
-| AI 问答 / 本地助理 | 📋 规划中；联网调用大模型端点的能力属第二批，**当前仅华为账号登录（Account Kit）会联网**，网络不可用时回退本地账号 |
+| 本地助理 / AI 问答 | ✅ 已提供本地检索与离线兜底回答（`ChatPage`：待办 / 情报检索、规则问答，不联网） |
+| 联网调用大模型 | 📋 规划中；当前版本仅华为账号登录（Account Kit）会联网，网络不可用时回退本地账号 |
 | 端侧语义能力增强、平板/PC 布局适配等 | 📋 规划中，优先级以 Issue 与路线图为准 |
 
 > 路线图是方向不是承诺；标注"进行中/规划中"的能力不代表已可用。
@@ -147,7 +148,7 @@ Pro 仓验证过的功能，要下放回上架版，必须依次通过三道闸�
    - IDE：DevEco Studio 打开工程根目录 → Build → Build Hap(s)；
    - 命令行：`hvigorw assembleHap`。
 
-5. 安装到模拟器 / 开发者设备；首次启动按引导授予**通知使用权**（设置 → 通知 → 通知使用权 → Whisper Pro）。
+5. 安装到模拟器 / 开发者设备；首次启动按引导完成初始化。待办提醒/通知栏按钮需要允许本应用发送通知（系统弹窗或 设置 → 通知 → Whisper Pro），应用不会也无法读取其他应用的通知。
 
 > 仓库不包含任何发布签名证书、密钥库（`.p12` / `.cer` / `.p7b`）或 Profile。要上架请按华为官方文档在本机生成并自行保管签名材料。
 

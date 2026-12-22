@@ -44,10 +44,10 @@ export function getTriggerMethods(): TriggerMethodInfo[] {
     },
     {
       id: 'notification',
-      name: '通知监听自动收录',
-      desc: '监听目标应用通知，自动收录消息并走本地提炼链路。',
-      howTo: '在系统设置的通知使用权（通知与状态栏 → 通知使用权）中允许本应用监听；此后目标应用的通知自动收录。',
-      active: true
+      name: '系统通知自动收录（未提供）',
+      desc: '受 HarmonyOS 权限限制，普通应用无法读取其他应用的通知，本应用不提供后台自动监听。',
+      howTo: '请改用「粘贴文本导入」「剪贴板安全粘贴」或「系统分享 / 圈选文本」；本应用不会在后台采集其他应用通知。',
+      active: false
     },
     {
       id: 'share',

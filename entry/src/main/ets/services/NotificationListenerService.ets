@@ -126,7 +126,7 @@ export class NotificationListenerService {
         const moreIds: number[] = await this.aiExtractService.processNotifications(batch);
         insertedIds.push(...moreIds);
       }
-      // 2.3.0 收口（R7）：通知监听自动收录路径也要为识别出的待办挂代理提醒
+      // 2.3.0 收口（R7）：消息收录路径也要为识别出的待办挂代理提醒
       // （allowPrompt=false：Extension/后台无 UI，不弹通知授权框；未开启通知则跳过并记日志）
       await this.scheduleAutoReminders(insertedIds);
       // REWORK-D：提炼入库完成后广播数据变更，已挂载的事项页 / 洞察页立即重查，
