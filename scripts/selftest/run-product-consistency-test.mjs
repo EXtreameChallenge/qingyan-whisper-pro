@@ -1,5 +1,5 @@
 /**
- * 2.3.1 产品口径与可访问性自测（无外部依赖）。
+ * 2.3.2 产品口径与可访问性自测（无外部依赖）。
  * 运行：node scripts/selftest/run-product-consistency-test.mjs
  * 覆盖：
  *  A. 普通应用不可用的“系统通知自动收录”必须如实标为未提供，且不得声明受限权限；
@@ -80,6 +80,20 @@ const readme = read('README.md');
 check('E.readme-no-subscription-listener', !/通过通知订阅监听读取通知/.test(readme));
 check('E.readme-no-notification-access-grant', !/首次启动按引导授予\*\*通知使用权\*\*/.test(readme));
 check('E.readme-honest-restriction', /SUBSCRIBE_NOTIFICATION/.test(readme) && /不提供后台自动监听/.test(readme));
+
+// F. 2.3.2 实测修复：本地助理不再承诺大模型；代理提醒 1700002 给出日历/ICS 替代
+const chat = read('entry/src/main/ets/pages/ChatPage.ets');
+check('F.chat-no-llm-promise', !/再让大模型组织回答/.test(chat) && !/正在调用大模型生成回答/.test(chat),
+  'ChatPage 不得再宣称调用大模型');
+check('F.chat-local-only-copy', /当前版本不联网/.test(chat) && /正在本地整理回答/.test(chat),
+  'ChatPage 应明确本地整理且当前版本不联网');
+const reminder = read('entry/src/main/ets/services/ReminderService.ets');
+check('F.reminder-1700002-fallback', /1700002/.test(reminder) && /加入日历/.test(reminder) && /导出 \.ics/.test(reminder),
+  '1700002 必须给出加入日历/导出 .ics 的可执行替代提示');
+check('F.reminder-1700001-copy', /通知未开启，请先允许 Whisper Pro 发送通知/.test(reminder),
+  '1700001 应明确提示开启通知');
+check('F.readme-reminder-quota-note', /1700002/.test(readme) && /代理提醒额度/.test(readme),
+  'README 应说明代理提醒额度限制及替代路径');
 
 if (failures.length > 0) {
   console.error(`FAIL ${failures.length} 项，PASS ${passed} 项`);

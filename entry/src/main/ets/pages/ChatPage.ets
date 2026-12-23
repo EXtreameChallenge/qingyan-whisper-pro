@@ -534,7 +534,7 @@ export struct ChatPage {
       hits.length, structured.length, q.substring(0, 20));
     this.replaceMsg(pendingId, {
       id: pendingId, role: 'ai',
-      text: '已检索 ' + hits.length + ' 条相关消息，正在调用大模型生成回答…',
+      text: '已检索 ' + hits.length + ' 条相关消息，正在本地整理回答…',
       source: 'pending', retrieved: hits.length, acted: '', reasoning: '', thinkSeconds: 0, reasoningOpen: false
     });
 
@@ -770,7 +770,7 @@ export struct ChatPage {
           .fontWeight(Weight.TITLE)
           .fontColor($r('app.color.color_text_primary'))
           .textAlign(TextAlign.Center)
-        Text('我会先在你本地消息库里检索，再让大模型组织回答')
+        Text('我会先在你本地消息库里检索，再用本地规则整理回答（当前版本不联网）')
           .fontFamily(Typography.SANS_FAMILY)
           .fontSize(12.5)
           .fontColor($r('app.color.color_text_tertiary'))

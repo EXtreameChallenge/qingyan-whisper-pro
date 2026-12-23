@@ -263,7 +263,21 @@ export class ReminderService {
       const err = error as BusinessError;
       hilog.error(DOMAIN, TAG, 'publishReminder failed: code=%{public}d msg=%{public}s',
         err.code, String(err.message));
-      return { ok: false, message: '提醒发布失败（错误码 ' + err.code + '）', reminderId: 0 };
+      if (err.code === 1700002) {
+        return {
+          ok: false,
+          message: '系统未授予代理提醒额度（1700002），请改用「加入日历」或「导出 .ics」',
+          reminderId: 0
+        };
+      }
+      if (err.code === 1700001) {
+        return { ok: false, message: '通知未开启，请先允许 Whisper Pro 发送通知', reminderId: 0 };
+      }
+      return {
+        ok: false,
+        message: '提醒发布失败（错误码 ' + err.code + '），请改用「加入日历」或「导出 .ics」',
+        reminderId: 0
+      };
     }
   }
 
@@ -315,7 +329,21 @@ export class ReminderService {
       const err = error as BusinessError;
       hilog.error(DOMAIN, TAG, 'publishAlarm failed: code=%{public}d msg=%{public}s',
         err.code, String(err.message));
-      return { ok: false, message: '闹钟提醒发布失败（错误码 ' + err.code + '）', reminderId: 0 };
+      if (err.code === 1700002) {
+        return {
+          ok: false,
+          message: '系统未授予代理提醒额度（1700002），请改用「加入日历」或「导出 .ics」',
+          reminderId: 0
+        };
+      }
+      if (err.code === 1700001) {
+        return { ok: false, message: '通知未开启，请先允许 Whisper Pro 发送通知', reminderId: 0 };
+      }
+      return {
+        ok: false,
+        message: '闹钟提醒发布失败（错误码 ' + err.code + '），请改用「加入日历」或「导出 .ics」',
+        reminderId: 0
+      };
     }
   }
 
