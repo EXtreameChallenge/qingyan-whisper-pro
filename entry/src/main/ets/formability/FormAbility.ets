@@ -167,9 +167,9 @@ export default class FormAbility extends FormExtensionAbility {
         }
       }
 
-      // 与首页「今日」列表同口径：只取今日、TODO 类别
+      // 与首页「待办」同口径：可执行任务（hasAction）而非旧 category === TODO
       const allTodos = todayItems.filter((item): boolean =>
-        item.category === IntelligenceCategory.TODO
+        item.hasAction
       );
       const todayTodos = allTodos.filter((item): boolean => !item.isCompleted);
       const doneCount: number = allTodos.length - todayTodos.length;

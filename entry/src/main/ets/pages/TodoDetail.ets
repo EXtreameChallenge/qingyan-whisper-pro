@@ -287,6 +287,7 @@ export struct TodoDetail {
       const item: IntelligenceItem = new IntelligenceItem();
       item.notificationId = this.taskNotificationId;
       item.category = IntelligenceCategory.TODO;
+      item.hasAction = true;
       item.actionItem = step.title;
       item.summary = '来自拆解：' + this.taskTitle + (step.detail.length > 0 ? '｜' + step.detail : '');
       item.dueTime = this.taskDue;

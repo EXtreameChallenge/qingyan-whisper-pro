@@ -42,6 +42,7 @@ export class IntelligenceDao {
         'category': item.category,
         'summary': item.summary,
         'action_item': item.actionItem,
+        'has_action': item.hasAction ? 1 : 0,
         'due_time': item.dueTime,
         // R24：地点。老库该列由 DatabaseHelper 迁移补齐（DEFAULT ''），不会为 NULL。
         'location': item.location,
@@ -152,7 +153,7 @@ export class IntelligenceDao {
           timestamp DESC`;
       }
       const result = await store.querySql(
-        `SELECT * FROM intelligence_item WHERE category = 'TODO' AND owner_account_id = ?
+        `SELECT * FROM intelligence_item WHERE has_action = 1 AND owner_account_id = ?
          ORDER BY ${orderBy}`,
         [this.owner()]
       );
@@ -265,6 +266,7 @@ export class IntelligenceDao {
       const store = this.db.getStore();
       const valueBucket: relationalStore.ValuesBucket = {
         'action_item': actionItem,
+        'has_action': 1,
         'summary': summary,
         'due_time': dueTime,
         'priority': priority
@@ -357,7 +359,7 @@ export class IntelligenceDao {
       const result = await store.querySql(
         `SELECT
           SUM(CASE WHEN category = 'MENTION_ME' THEN 1 ELSE 0 END) as mention_count,
-          SUM(CASE WHEN category = 'TODO' THEN 1 ELSE 0 END) as todo_count,
+          SUM(CASE WHEN has_action = 1 THEN 1 ELSE 0 END) as todo_count,
           SUM(CASE WHEN category = 'IMPORTANT' THEN 1 ELSE 0 END) as important_count,
           SUM(CASE WHEN category = 'OTHER' THEN 1 ELSE 0 END) as other_count
          FROM intelligence_item
@@ -508,6 +510,9 @@ export class IntelligenceDao {
     item.category = categoryStr as IntelligenceCategory;
     item.summary = result.getString(result.getColumnIndex('summary'));
     item.actionItem = result.getString(result.getColumnIndex('action_item'));
+    // 2.3.5 架构 B：老库未迁移时按 0 兜底，不让一行缺列拖垮整个列表
+    const hasActionIdx: number = result.getColumnIndex('has_action');
+    item.hasAction = hasActionIdx >= 0 && result.getLong(hasActionIdx) === 1;
     item.dueTime = result.getString(result.getColumnIndex('due_time'));
     // R24：用 getColumnIndex 按名取值，加列不影响既有索引（已核对本文件全部取值方式）
     item.location = this.safeString(result, 'location');

@@ -133,6 +133,7 @@ export struct CalendarPage {
       const dd: string = this.selectedDay < 10 ? '0' + this.selectedDay.toString() : this.selectedDay.toString();
       const item: IntelligenceItem = new IntelligenceItem();
       item.category = IntelligenceCategory.TODO;
+      item.hasAction = true;
       item.actionItem = title;
       item.summary = '日历新建日程';
       item.dueTime = this.year.toString() + '-' + mm + '-' + dd + 'T09:00';

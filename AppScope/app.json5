@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "com.notification.intelligence.pro",
     "vendor": "NotificationIntelligence",
-    "versionCode": 2300002,
-    "versionName": "2.3.2",
+    "versionCode": 2300005,
+    "versionName": "2.3.5",
     "icon": "$media:app_icon",
     "label": "$string:app_name"
   }

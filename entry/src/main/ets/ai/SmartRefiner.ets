@@ -65,34 +65,60 @@ export function isLikelyCopy(extracted: string, raw: string): boolean {
 
 /** 客套 / 语气 / 指令套语（出现即剥离；按长度从长到短替换，避免短词先吃掉长词） */
 const POLITE_WORDS: string[] = [
-  '收到请回复', '请准时参加', '请回复', '请确认', '大家', '各位', '同学们',
-  '记得', '务必', '麻烦', '一下', '通知', '谢谢', '请'
+  '收到请回复', '请准时参加', '各位同学', '请回复', '请确认', '大家', '各位', '同学们',
+  '注意', '记得', '务必', '麻烦', '一下', '通知', '谢谢', '请'
 ];
 
-/** 日期 + 时段 + 数字点 + （半/分）+ （之前/前/截止/截至） */
-const RE_TIME_FULL: RegExp = /(今天|明天|后天|(?:本|下)?周[一二三四五六日天])(凌晨|上午|早上|中午|下午|晚上)?([一二三四五六七八九十\d]{1,3})点(半|\d{1,2}分)?(之前|前|截止|截至)?/g;
+/** 日期 + 时段 +（数字点|HH:mm）+（半/分）+（之前/前） */
+const RE_TIME_FULL: RegExp = /(今天|明天|后天|今晚|明晚|明早|今早|(?:本|下)?周[一二三四五六日天])(凌晨|上午|早上|中午|下午|晚上)?(?:(?:[一二两三四五六七八九十\d]{1,3})点(?:半|\d{1,2}分)?|\d{1,2}[:：]\d{2})(?:之前|前)?/g;
 /** 只有日期 + 截止词（无时间点），如「本周五前提交」 */
-const RE_DATE_DEADLINE: RegExp = /(今天|明天|后天|(?:本|下)?周[一二三四五六日天])(之前|前|截止|截至)/g;
+const RE_DATE_DEADLINE: RegExp = /(今天|明天|后天|今晚|明晚|明早|今早|(?:本|下)?周[一二三四五六日天])(?:之前|前)/g;
 /** 单独日期词（后面不跟「的」，即时间状语而非名词修饰） */
-const RE_DATE_WORD: RegExp = /(今天|明天|后天|(?:本|下)?周[一二三四五六日天])(?!的)/g;
+const RE_DATE_WORD: RegExp = /(今天|明天|后天|今晚|明晚|明早|今早|(?:本|下)?周[一二三四五六日天])(?!的)/g;
 
-/** 地点前缀短语：地点X / 在X会议室 / 教学楼B302 */
-const RE_LOC_PREFIX: RegExp = /地点(在)?[一-龥A-Za-z0-9]+(会议室|教室|办公室|楼)?/g;
-const RE_LOC_IN: RegExp = /在[一-龥A-Za-z0-9]{2,12}(会议室|教室|办公室|教学楼[A-Z]?\d{0,3})/g;
+/** 地点前缀短语：地点X / 在X会议室 / 在A302（截到场所词，避免贪婪吞掉后面的动作） */
+const RE_LOC_PREFIX_SUFFIX: RegExp = /地点(?:在|[:：])?\s*[一-龥A-Za-z0-9]{1,12}?(?:会议室|教室|办公室|教学楼[A-Z]?\d{0,3})/g;
+const RE_LOC_PREFIX: RegExp = /地点(?:在|[:：])?\s*[^\s，。；！？,;!?]{2,16}/g;
+const RE_LOC_IN: RegExp = /(?:在|于|到)\s*[一-龥A-Za-z0-9]{1,12}?(?:会议室|教室|办公室|教学楼[A-Z]?\d{0,3})/g;
+const RE_ROOM_CODE: RegExp = /(?:在|于|到)\s*[A-Za-z]-?\d{2,4}(?![0-9])/g;
 
 /** 【群名】前缀 */
 const RE_GROUP_PREFIX: RegExp = /^【[^】]*】\s*/;
-/** 发送者自报前缀：句首「张三：」「Zhang: 」 */
-const RE_SENDER_PREFIX: RegExp = /^[一-龥A-Za-z0-9_]{1,8}[：:]\s*/;
+/** 发送者自报前缀：句首「张三：」「Zhang: 」「学习委员 王芳：」；时间冒号由 isValidSenderPrefix 排除 */
+const RE_SENDER_PREFIX: RegExp = /^([一-龥A-Za-z_][一-龥A-Za-z0-9_]{0,7}(?:\s+[一-龥A-Za-z][一-龥A-Za-z0-9_]{0,5})?)[：:]\s*/;
 /** @提及 */
 const RE_MENTION: RegExp = /@[^\s@，。！？、：:]+/g;
 
 /** 动作动词表（按长度从长到短，避免「开」先吃掉「开会」） */
 const ACTION_VERBS: string[] = [
-  '提交', '上交', '参加', '报名', '准备', '完成', '复习', '领取', '缴纳',
-  '打印', '上传', '投稿', '开会', '集合', '测试', '考试', '答辩', '汇报',
-  '讨论', '联系', '填写', '交', '开', '填', '写', '背', '带', '领', '买', '还', '发'
+  '提交', '上交', '报名', '参加', '准备', '完成', '复习', '预习', '整理', '处理', '安排',
+  '领取', '缴纳', '缴费', '打印', '上传', '投稿', '填写', '确认', '预约', '申请', '签到',
+  '打卡', '开班会', '开会', '集合', '测试', '考试', '答辩', '汇报', '讨论', '联系', '打扫', '布置',
+  '核对', '修改', '补交', '交', '开', '填', '写', '背', '带', '领', '买', '还', '发', '取', '寄'
 ];
+
+/** 动词命中位置 */
+interface VerbHit {
+  pos: number;
+  verb: string;
+}
+
+/** 动词后不能紧跟的名词化后缀（「完成情况」「提交材料清单」不是动作） */
+const NOMINAL_TAIL: string[] = ['情况', '事项', '人数', '流程', '清单', '状态', '进度', '结果'];
+
+/** 昵称前缀合法性：排除时间句（下周三下午16）与纯数字 */
+function isValidSenderPrefix(name: string): boolean {
+  if (name.length === 0 || /^\d+$/.test(name)) {
+    return false;
+  }
+  const hints: string[] = ['今天', '明天', '后天', '今晚', '明晚', '周', '点', '上午', '下午', '中午', '晚上', '截止'];
+  for (const h of hints) {
+    if (name.indexOf(h) >= 0) {
+      return false;
+    }
+  }
+  return true;
+}
 
 /** 截断并加省略号（按字符数，中文按字计） */
 function clampText(text: string, max: number): string {
@@ -104,8 +130,14 @@ function clampText(text: string, max: number): string {
 
 /** 前缀片段是否含动作动词（含动词的「XXX：」不按发送者前缀剥离，避免误吃动作） */
 function prefixHasVerb(prefix: string): boolean {
+  // 「报名表」「申请表」这类名词里虽然含动作字，但不构成动词前置，不能挡住「报名表提交 → 提交报名表」的语序还原
+  let text: string = prefix;
+  const nounWords: string[] = ['报名表', '报名单', '报名费', '申请表', '申请单', '缴费单', '考试费', '打印店', '会议室'];
+  for (const w of nounWords) {
+    text = text.split(w).join('');
+  }
   for (const verb of ACTION_VERBS) {
-    if (prefix.indexOf(verb) >= 0) {
+    if (text.indexOf(verb) >= 0) {
       return true;
     }
   }
@@ -122,15 +154,19 @@ function cleanForRefine(raw: string): string {
   text = text.replace(RE_GROUP_PREFIX, '');
   // 发送者前缀仅在不含动作动词时剥离（如「交作业：…」不能被当成发送者前缀吃掉）
   const senderMatch: RegExpExecArray | null = RE_SENDER_PREFIX.exec(text);
-  if (senderMatch !== null && !prefixHasVerb(senderMatch[0])) {
+  if (senderMatch !== null && isValidSenderPrefix(senderMatch[1]) && !prefixHasVerb(senderMatch[1])) {
     text = text.substring(senderMatch[0].length);
   }
   text = text.replace(RE_MENTION, '');
   text = text.replace(RE_TIME_FULL, '');
   text = text.replace(RE_DATE_DEADLINE, '');
   text = text.replace(RE_DATE_WORD, '');
+  text = text.replace(RE_LOC_PREFIX_SUFFIX, '');
   text = text.replace(RE_LOC_PREFIX, '');
   text = text.replace(RE_LOC_IN, '');
+  text = text.replace(RE_ROOM_CODE, '');
+  // 时间/地点剥离后残留的介词：「请在明天下午三点之前提交」→「在提交」→「提交」
+  text = text.replace(/在(提交|参加|准备|完成|处理|整理|报名|开会|开班会|缴纳|领取|填写|打印|上传)/g, '$1');
 
   for (const word of POLITE_WORDS) {
     if (text.indexOf(word) >= 0) {
@@ -146,33 +182,105 @@ function cleanForRefine(raw: string): string {
   return text;
 }
 
-/** 从清洗后文本中抽取「动作动词 + 宾语」短语；抽不到返回空串 */
-function extractActionPhrase(text: string): string {
-  if (text.length === 0) {
+/** 扫描清洗后文本中的动作动词（长词优先，跳过「的」修饰、名词化后缀与已完成态） */
+function collectVerbHits(text: string): VerbHit[] {
+  const hits: VerbHit[] = [];
+  let i: number = 0;
+  while (i < text.length) {
+    let matched: boolean = false;
+    for (const verb of ACTION_VERBS) {
+      if (!text.startsWith(verb, i)) {
+        continue;
+      }
+      const before: string = i > 0 ? text.charAt(i - 1) : '';
+      const afterIdx: number = i + verb.length;
+      const after: string = afterIdx < text.length ? text.charAt(afterIdx) : '';
+      const prefix2: string = text.substring(Math.max(0, i - 2), i);
+      const tail2: string = text.substring(afterIdx, afterIdx + 2);
+      const nounLike: boolean = (verb === '报名' || verb === '申请' || verb === '考试' ||
+        verb === '缴费' || verb === '打印' || verb === '预约') &&
+        after.length > 0 && '表单册费号码书店'.indexOf(after) >= 0;
+      const valid: boolean =
+        before !== '的' && after !== '的' &&
+        before !== '已' && prefix2 !== '已经' && after !== '已' && after !== '了' &&
+        !nounLike &&
+        !(verb === '交' && after.length > 0 && '通流叉换往替界友易'.indexOf(after) >= 0) &&
+        NOMINAL_TAIL.indexOf(tail2) < 0;
+      if (valid) {
+        hits.push({ pos: i, verb: verb });
+      }
+      i = afterIdx;
+      matched = true;
+      break;
+    }
+    if (!matched) {
+      i++;
+    }
+  }
+  return hits;
+}
+
+/** 把「把/将 + 宾语 + 动词」或「宾语 + 动词」还原为「动词 + 宾语」 */
+function normalizeVerbObjectOrder(clause: string, hits: VerbHit[]): string {
+  const baMatch: RegExpExecArray | null =
+    /^(?:把|将)([^，,]{1,12}?)(提交|上交|完成|整理|填写|打印|上传|领取|缴纳|交|写|带|买|还|发)$/.exec(clause);
+  if (baMatch !== null && !prefixHasVerb(baMatch[1])) {
+    return baMatch[2] + baMatch[1];
+  }
+  if (hits.length === 1) {
+    const hit: VerbHit = hits[0];
+    const prefix: string = clause.substring(0, hit.pos);
+    const isAtEnd: boolean = hit.pos + hit.verb.length === clause.length;
+    const startsWithAdverb: boolean =
+      /(提前|及时|尽快|先|再|马上|立刻|关于|针对|为了|需要|应该|必须|可以|能够|点|分|上午|下午|中午|晚上|早上|凌晨|今天|明天|后天|周)/.test(prefix) ||
+      /^[要得能]/.test(prefix);
+    if (isAtEnd && prefix.length >= 2 && prefix.length <= 12 && !startsWithAdverb && !prefixHasVerb(prefix)) {
+      return hit.verb + prefix;
+    }
+  }
+  return clause;
+}
+
+/**
+ * 从清洗后文本中抽取「动作 + 宾语」短语；抽不到返回空串。
+ * 架构 B 重写：不再只从动词处截 8 字（那会把宾语前置的「报名表提交」截成「提交」），
+ * 改为按分句取完整动作短语，必要时还原动宾顺序，超长才截断。
+ */
+export function extractActionPhrase(text: string): string {
+  const cleaned: string = (text ?? '').trim();
+  if (cleaned.length === 0) {
     return '';
   }
-  let bestPos: number = -1;
-  let bestVerb: string = '';
-  for (const verb of ACTION_VERBS) {
-    const pos: number = text.indexOf(verb);
-    if (pos < 0) {
+  const clauses: string[] = cleaned.split(/[，,、；;。.！!？?：:\n]+/);
+  let chosen: string = '';
+  let chosenHits: VerbHit[] = [];
+  for (const rawClause of clauses) {
+    let clause: string = rawClause.trim();
+    clause = clause.replace(/^(?:然后|接着|并且|并|再|先|要|需要|记得|务必|麻烦|赶紧|尽快|及时|马上|立刻|抓紧)+/, '');
+    clause = clause.replace(/[吧啊呀哦呢哈]+$/, '').trim();
+    if (clause.length === 0) {
       continue;
     }
-    if (bestPos < 0 || pos < bestPos || (pos === bestPos && verb.length > bestVerb.length)) {
-      bestPos = pos;
-      bestVerb = verb;
+    const hits: VerbHit[] = collectVerbHits(clause);
+    if (hits.length > 0) {
+      chosen = clause;
+      chosenHits = hits;
+      break;
     }
   }
-  if (bestPos < 0) {
+  if (chosen.length === 0) {
     return '';
   }
-
-  // 动词后取到标点 / 空白为止，最多 8 字宾语
-  const rest: string = text.substring(bestPos);
-  const stopMatch: RegExpExecArray | null = /[，,、；;。.：:！!?？\s]/.exec(rest);
-  const end: number = stopMatch !== null ? stopMatch.index : rest.length;
-  const phrase: string = rest.substring(0, Math.min(end, 8));
-  return phrase.trim();
+  const normalized: string = normalizeVerbObjectOrder(chosen, chosenHits);
+  if (normalized.length <= TITLE_MAX) {
+    return normalized;
+  }
+  const mainHit: VerbHit = chosenHits[0];
+  if (mainHit.pos === 0) {
+    return clampText(normalized, TITLE_MAX);
+  }
+  const fromVerb: string = normalized.substring(mainHit.pos);
+  return clampText(fromVerb.length >= 2 ? fromVerb : normalized, TITLE_MAX);
 }
 
 /** 类别词标签：用于「类别词 + 关键事实」兜底标题 */
@@ -297,8 +405,9 @@ export function refineSummary(raw: string, category: IntelligenceCategory,
   if (loc.length > 0) {
     facts.push(loc);
   }
+  // 人物只作为已有事实的补充，不能单独当摘要（否则 fallback sender 会把摘要短路成一个人名）
   const per: string = person.trim();
-  if (per.length > 0) {
+  if (per.length > 0 && facts.length > 0 && !factExists(facts, per)) {
     facts.push(per);
   }
   const extra: string[] = pickEntities(entities, ['activity', 'course', 'item'], 3);

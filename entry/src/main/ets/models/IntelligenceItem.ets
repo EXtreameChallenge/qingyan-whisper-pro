@@ -19,6 +19,13 @@ export class IntelligenceItem {
   @Trace category: IntelligenceCategory = IntelligenceCategory.IGNORE;
   @Trace summary: string = '';
   @Trace actionItem: string = '';
+  /**
+   * 架构 2.3.5：是否包含需要用户动手处理的可执行任务（独立于分类标签 category）。
+   * 旧口径把「有没有待办」绑死在 category === TODO 上，导致 @我 / 重要通知里的
+   * 真实任务既不进待办列表也不挂提醒；新口径由 AIExtractService 对所有非 IGNORE
+   * 消息运行 detectActionableTask 后写入，待办查询 / 提醒 / AI 助理统一看本字段。
+   */
+  @Trace hasAction: boolean = false;
   @Trace dueTime: string = '';
   /**
    * R24：地点（如「第一会议室」「B 座二楼」）。

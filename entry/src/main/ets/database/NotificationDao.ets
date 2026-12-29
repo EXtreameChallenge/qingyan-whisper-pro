@@ -62,8 +62,8 @@ export class NotificationDao {
     try {
       const store = this.db.getStore();
       const result = await store.querySql(
-        'SELECT COUNT(*) as count FROM notification_item WHERE notification_id = ?',
-        [notificationId]
+        'SELECT COUNT(*) as count FROM notification_item WHERE notification_id = ? AND owner_account_id = ?',
+        [notificationId, this.owner()]
       );
       let exists = false;
       if (result.goToNextRow()) {

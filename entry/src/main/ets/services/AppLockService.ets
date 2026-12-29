@@ -155,7 +155,7 @@ export class AppLockService {
         authTrustLevel: userAuth.AuthTrustLevel.ATL3
       };
       const widgetParam: userAuth.WidgetParam = {
-        title: '验证身份以解锁轻言',
+        title: '验证身份以解锁 Whisper Pro',
         navigationButtonText: '取消'
       };
       const instance: userAuth.UserAuthInstance = userAuth.getUserAuthInstance(authParam, widgetParam);

@@ -8,7 +8,8 @@ const DB_NAME = 'notification_intelligence.db';
 // R39：8 → 9，新增 intelligence_item.is_demo（演示数据标记列）
 // R3-§5.3：9 → 10，新增 intelligence_item.entities（实体 JSON 列，DEFAULT '{}'）
 // 2.3.0 收口（R2 数据隔离）：10 → 11，三张业务表新增 owner_account_id（行级账号隔离，DEFAULT '' = 旧数据待认领）
-const DB_VERSION = 11;
+// 2.3.5 架构 B：11 → 12，intelligence_item 新增 has_action（分类标签与可执行任务解耦）
+const DB_VERSION = 12;
 
 /**
  * 期望的表结构（不含自增主键 id）。ENG-005：迁移改为按 PRAGMA table_info 的
@@ -40,6 +41,8 @@ const REQUIRED_COLUMNS: ColumnSpec[] = [
   { table: 'intelligence_item', column: 'category', definition: "TEXT NOT NULL DEFAULT 'OTHER'" },
   { table: 'intelligence_item', column: 'summary', definition: "TEXT DEFAULT ''" },
   { table: 'intelligence_item', column: 'action_item', definition: "TEXT DEFAULT ''" },
+  // 2.3.5：是否可执行任务（1 = 进入待办/提醒/助理检索；0 = 纯情报）。老库 ALTER 默认 0，迁移后回填旧 TODO。
+  { table: 'intelligence_item', column: 'has_action', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'intelligence_item', column: 'due_time', definition: "TEXT DEFAULT ''" },
   // R24：地点字段。老库由 upgradeIfNeeded 逐列 ALTER 补齐，新库直接建列。
   { table: 'intelligence_item', column: 'location', definition: "TEXT DEFAULT ''" },
@@ -146,6 +149,7 @@ export class DatabaseHelper {
       'CREATE INDEX IF NOT EXISTS idx_intel_completed ON intelligence_item(is_completed, timestamp)',
       'CREATE INDEX IF NOT EXISTS idx_chat_session_ts ON chat_message(session_id, timestamp)',
       'CREATE INDEX IF NOT EXISTS idx_intel_owner_ts ON intelligence_item(owner_account_id, timestamp)',
+      'CREATE INDEX IF NOT EXISTS idx_intel_owner_action ON intelligence_item(owner_account_id, has_action, is_completed)',
       'CREATE INDEX IF NOT EXISTS idx_notif_owner_ts ON notification_item(owner_account_id, timestamp)',
       'CREATE INDEX IF NOT EXISTS idx_chat_owner_session ON chat_message(owner_account_id, session_id)'
     ];
@@ -188,6 +192,7 @@ export class DatabaseHelper {
         category TEXT NOT NULL,
         summary TEXT,
         action_item TEXT,
+        has_action INTEGER NOT NULL DEFAULT 0,
         due_time TEXT,
         location TEXT DEFAULT '',
         person TEXT DEFAULT '',
@@ -274,6 +279,9 @@ export class DatabaseHelper {
           }
         }
       }
+
+      // 回填历史数据：老库新增 has_action 后默认 0，旧 TODO 行必须补成 1，否则升级后待办列表清空
+      await store.executeSql('UPDATE intelligence_item SET has_action = 1 WHERE category = \'TODO\' AND has_action = 0');
 
       // 复核所有列确实存在，才允许推进版本号
       const missing = await this.findMissingColumns();

@@ -109,6 +109,76 @@ function hasExplicitTodoMarker(content: string): boolean {
   return !containsAnyKeyword(content, TODO_INVALID_HINTS);
 }
 
+// ==================== 可执行任务判定（与分类标签解耦） ====================
+
+/**
+ * 架构 B：分类标签 category 只表达消息性质（@我 / 重要 / 其他），
+ * 「这条消息里有没有需要用户动手做的事」由独立的 has_action 表达。
+ * 下游待办列表 / 自动提醒 / AI 助理统统看 has_action，不再要求 category === 'TODO'。
+ */
+const ACTIONABLE_VERBS: string[] = [
+  '提交', '上交', '报名', '参加', '准备', '完成', '复习', '预习', '整理', '处理', '安排',
+  '领取', '缴纳', '缴费', '打印', '上传', '投稿', '填写', '确认', '预约', '申请', '签到',
+  '打卡', '开班会', '开会', '集合', '测试', '考试', '答辩', '汇报', '讨论', '联系', '打扫', '布置',
+  '核对', '修改', '补交', '交', '填', '写', '背', '带', '领', '买', '还', '发', '取', '寄'
+];
+
+/** 「交」后接这些字是复合词（交通/交流/交换…），不是动作 */
+const JIAO_NOUN_COMPOUND: string = '通流叉换往替界友易';
+
+/** 陈述已办结/已发布，不构成新的可执行任务 */
+const ANNOUNCEMENT_DONE_PAT: RegExp = /(已发布|已更新|已统计|已结束|已完成|已截止|已办结|已经)/;
+
+/** 回忆、转述与过去发生的事，不当作待办（D-009 对「我记得明天开会」的口径） */
+const PAST_OR_RECALL_PAT: RegExp = /(我记得|我印象|听说|据说|昨天|上周|上个月|去年)/;
+
+/** 情绪吐槽不是任务指令 */
+const EMOTION_RANT_PAT: RegExp = /(烦死|累死|困死|笑死|气死|无语|好晚啊|哈哈)/;
+
+/**
+ * 判断消息是否包含「需要用户动手处理」的可执行任务。
+ * 与 classifyByRules 解耦：@我 / 重要通知 / 其他类别都允许命中；
+ * 分类标签本身不变，保证 D-009 语义测试口径不被改写。
+ *
+ * @param content 消息原文
+ * @param dueTime 已解析出的截止时间（非空视为带明确时间语境）
+ */
+export function detectActionableTask(content: string, dueTime: string = ''): boolean {
+  const text: string = (content ?? '').trim();
+  if (text.length === 0) {
+    return false;
+  }
+  if (hasExplicitTodoMarker(text)) {
+    return true;
+  }
+  if (ANNOUNCEMENT_DONE_PAT.test(text) || EMOTION_RANT_PAT.test(text) || PAST_OR_RECALL_PAT.test(text)) {
+    return false;
+  }
+  for (const phrase of ACTIONABLE_VERBS) {
+    const positions: number[] = occurrencesOf(text, phrase);
+    for (const pos of positions) {
+      if (phrase === '交' && pos + 1 < text.length) {
+        const nextChar: string = text.charAt(pos + 1);
+        if (JIAO_NOUN_COMPOUND.indexOf(nextChar) >= 0) {
+          continue;
+        }
+      }
+      // 复用 D-009 守卫：排除「的」修饰、接收宾语、否定、完成态、系词定义、名词化后缀
+      if (!isCandidate(text, phrase, pos, 'C')) {
+        continue;
+      }
+      if (dueTime.length > 0 || contextPresentNear(text, pos, phrase)) {
+        return true;
+      }
+      // 极短裸指令：如「交实验报告」「提交报名表」
+      if (pos === 0 && text.length <= 24) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 // ==================== 通用辅助函数 ====================
 
 export function containsAnyKeyword(content: string, keywords: string[]): boolean {
@@ -425,24 +495,23 @@ export function extractActionItem(content: string): string {
   // 卡片本身已是待办，标题再挂「待办提醒：」是重复噪音。
   text = text.replace(/^(?:【?待办提醒】?|【?待办事项】?|【?待办】?|TODO[:：]?|todo[:：]?|□|- \[ \])\s*[:：]?\s*/, '').trim();
 
-  // 去掉时间表达：日期词 + 时段 + 数字点 + （半/分） + （之前/前/截止/截至）
-  // 匹配模式：(今天|明天|后天|(本|下)?周X) + (时段)? + (数字)点 + (半/分)? + (之前|前|截止|截至)?
+  // 去掉时间表达：日期词（含今晚/明晚/明早/今早）+ 时段 +（数字点|HH:mm）+（半/分）+（之前/前/截止/截至）
   text = text.replace(
-    /(今天|明天|后天|(?:本|下)?周[一二三四五六日天])(凌晨|上午|早上|中午|下午|晚上)?([一二三四五六七八九十\d]{1,3})点(半|\d{1,2}分)?(之前|前|截止|截至)?/g,
+    /(今天|明天|后天|今晚|明晚|明早|今早|(?:本|下)?周[一二三四五六日天])(凌晨|上午|早上|中午|下午|晚上)?(?:(?:[一二两三四五六七八九十\d]{1,3})点(?:半|\d{1,2}分)?|\d{1,2}[:：]\d{2})(之前|前|截止|截至)?/g,
     ''
   );
 
   // 去掉只有日期+截止词的情况（无时间点）
   // 例如："本周五前提交"、"下周一截止"
   text = text.replace(
-    /(今天|明天|后天|(?:本|下)?周[一二三四五六日天])(之前|前|截止|截至)/g,
+    /(今天|明天|后天|今晚|明晚|明早|今早|(?:本|下)?周[一二三四五六日天])(之前|前|截止|截至)/g,
     ''
   );
 
   // 去掉单独的日期词（后面不跟"的"，即时间状语而非名词修饰）
   // 例如："今天提前准备" → 去掉"今天"；"明天的会议时间" → 保留"明天"
   text = text.replace(
-    /(今天|明天|后天|(?:本|下)?周[一二三四五六日天])(?!的)/g,
+    /(今天|明天|后天|今晚|明晚|明早|今早|(?:本|下)?周[一二三四五六日天])(?!的)/g,
     ''
   );
 
@@ -494,16 +563,46 @@ export function extractPerson(content: string): string {
  * 抽不到返回空字符串，不臆造。
  */
 export function extractLocation(content: string): string {
-  const withPrefix = (content ?? '').match(/地点(在)?(.+?)([，。；]|$)/);
+  const text: string = content ?? '';
+  // 1. 显式「地点X」：优先截到场所词，避免把后面的动作也吞进地点
+  const prefWithSuffix = text.match(
+    /地点(?:在|[:：])?\s*([一-龥A-Za-z0-9]{1,12}?(?:会议室|教室|办公室|教学楼[A-Z]?\d{0,3}))/);
+  if (prefWithSuffix) {
+    return prefWithSuffix[1].replace(/^[点分时去到来在于赴往回至]+/, '').trim();
+  }
+  const withPrefix = text.match(/地点(?:在|[:：])?\s*([^，。；！？,;!?\s]{2,20})/);
   if (withPrefix) {
-    return withPrefix[2].trim();
+    return withPrefix[1].replace(/^[点分时去到来在于赴往回至]+/, '').trim();
   }
-  const place = (content ?? '').match(/(教学楼[A-Z]\d{3}|[一-龥]{2,8}(会议室|教室|办公室))/);
+  // 2. 介词 + 场所词：「九点在图书馆三楼会议室」只取介词后的部分
+  const withPrep = text.match(
+    /(?:在|于|到)\s*([一-龥A-Za-z0-9]{1,12}?(?:会议室|教室|办公室|教学楼[A-Z]?\d{0,3}))/);
+  if (withPrep) {
+    return withPrep[1].trim();
+  }
+  // 3. 房间编号：「在A302提交…」抽 A302，不把前面的时间/动作带上
+  const roomCode = text.match(/(?:在|于|到)\s*([A-Za-z]-?\d{2,4})(?![0-9])/);
+  if (roomCode) {
+    return roomCode[1].trim();
+  }
+  // 4. 兜底：直接出现的场所词，剥掉左边粘连的时间/动词（如「3点去第一会议室」）
+  const place = text.match(/([一-龥A-Za-z0-9]{2,10}(?:会议室|教室|办公室))/);
   if (!place) {
-    return '';
+    const building = text.match(/(教学楼[A-Z]?\d{3,4})/);
+    return building ? building[1] : '';
   }
-  // R2-2.1.3：去掉时间/动词残留前缀（「3点去第一会议室」曾抽成「点去第一会议室」）
-  return place[1].replace(/^[点分时去到来在于赴往回至]+/, '');
+  let loc: string = place[1];
+  const prepChars: string = '在于到去';
+  let lastPrep: number = -1;
+  for (let i = 0; i < loc.length; i++) {
+    if (prepChars.indexOf(loc.charAt(i)) >= 0) {
+      lastPrep = i;
+    }
+  }
+  if (lastPrep >= 0 && lastPrep + 1 < loc.length) {
+    loc = loc.substring(lastPrep + 1);
+  }
+  return loc.replace(/^[点分时去到来在于赴往回至]+/, '').trim();
 }
 
 /**
@@ -523,9 +622,9 @@ function parseHourNumber(numStr: string): number {
  * 时间解析：从消息中提取相对时间并转换为 ISO 8601 本地时间格式。
  * 以 baseTimestamp（消息原始时间）为计算基准。
  *
- * 支持的日期词：今天、明天、后天、本周X、下周X、周X
- * 支持的时间词：凌晨X点、上午X点、下午X点、晚上X点、早上X点、中午X点、X点半
- * 支持中文数字：一至十二
+ * 支持的日期词：今天、明天、后天、今晚、明晚、明早、今早、本周X、下周X、周X
+ * 支持的时间词：凌晨X点、上午X点、下午X点、晚上X点、早上X点、中午X点、X点半、HH:mm
+ * 支持中文数字：一至十二（含「两」）
  * 支持24小时制：X点（数字13-23）
  * 支持"半小时后"
  * 无明确时间点但有"截止/截至/X前/X之前"词时，默认当天 23:59:59。
@@ -546,9 +645,22 @@ export function extractDueTime(content: string, baseTimestamp: number): string {
   let dayOffset = -1; // -1 表示未匹配到日期
   let hasWeekday = false;
   let weekdayPrefix = ''; // '', '本', '下'
+  let defaultPeriod = ''; // 今晚/明晚/明早/今早 自带的时段
 
-  // 今天/明天/后天
-  if (content.includes('今天')) {
+  // 今天/明天/后天 + 今晚/明晚/明早/今早（后者同时提供默认时段）
+  if (content.includes('今晚')) {
+    dayOffset = 0;
+    defaultPeriod = '晚上';
+  } else if (content.includes('明晚')) {
+    dayOffset = 1;
+    defaultPeriod = '晚上';
+  } else if (content.includes('明早')) {
+    dayOffset = 1;
+    defaultPeriod = '早上';
+  } else if (content.includes('今早')) {
+    dayOffset = 0;
+    defaultPeriod = '早上';
+  } else if (content.includes('今天')) {
     dayOffset = 0;
   } else if (content.includes('明天')) {
     dayOffset = 1;
@@ -593,21 +705,37 @@ export function extractDueTime(content: string, baseTimestamp: number): string {
   let minute = 0;
   let hasTimePoint = false;
 
-  // 匹配时间：(时段)?(数字)点(半|数字分)?
-  // 支持中文数字和阿拉伯数字
-  const timeRegex = /(凌晨|上午|早上|中午|下午|晚上)?([一二三四五六七八九十]{1,3}|\d{1,2})点(半|\d{1,2}分)?/;
+  // 匹配时间：(时段)?(数字)点(半|数字分)? 或 (时段)?HH:mm
+  // 支持中文数字（含「两」）、阿拉伯数字、24 小时冒号写法
+  const timeRegex = /(凌晨|上午|早上|中午|下午|晚上)?(?:([一二两三四五六七八九十]{1,3}|\d{1,2})点(半|\d{1,2}分)?|(\d{1,2})[:：](\d{2}))/;
   const match = content.match(timeRegex);
 
   if (match) {
-    const period = match[1] || '';
-    const hourNum = parseHourNumber(match[2]);
+    const period = match[1] || defaultPeriod;
+    const isColonFormat: boolean = match[4] !== undefined;
+    const hourNum: number = isColonFormat ? parseInt(match[4], 10) : parseHourNumber(match[2]);
+    let rawMinute: number = 0;
+    if (isColonFormat) {
+      rawMinute = parseInt(match[5], 10);
+    } else if (match[3] === '半') {
+      rawMinute = 30;
+    } else if (match[3] && match[3].endsWith('分')) {
+      rawMinute = parseInt(match[3].replace('分', ''), 10);
+    }
 
-    if (hourNum >= 0 && hourNum <= 24) {
+    let validTime: boolean = false;
+    if (isColonFormat) {
+      validTime = hourNum >= 0 && hourNum <= 23 && rawMinute >= 0 && rawMinute <= 59;
+    } else if (period) {
+      validTime = hourNum >= 0 && hourNum <= 24 && rawMinute >= 0 && rawMinute <= 59;
+    } else {
+      validTime = hourNum >= 13 && hourNum <= 23 && rawMinute >= 0 && rawMinute <= 59;
+    }
+
+    if (validTime) {
+      let finalHour: number = hourNum;
+      let extraDayOffset: number = 0;
       if (period) {
-        // 有时段词，时间点明确
-        let finalHour = hourNum;
-        let extraDayOffset = 0;
-
         if (period === '晚上') {
           if (hourNum === 12) {
             // 晚上12点 = 次日0点
@@ -628,33 +756,18 @@ export function extractDueTime(content: string, baseTimestamp: number): string {
           }
         } else if (period === '上午' || period === '早上') {
           if (hourNum === 12) {
-            finalHour = 0; // 上午12点 = 当日0点（凌晨）
+            finalHour = 0; // 上午12点 = 当日0点（凌晨），兼容既有冻结口径
           }
         } else if (period === '凌晨') {
-          // 凌晨保持原样
           finalHour = hourNum;
         }
-
+      }
+      // 冒号写法（16:00 / 09:00）本身是明确的 24 小时时刻；无时段前缀时直接采用
+      if (finalHour >= 0 && finalHour <= 23) {
         hour = finalHour;
-        dayOffset += extraDayOffset; // 晚上12点跨日
+        minute = rawMinute;
+        dayOffset += extraDayOffset;
         hasTimePoint = true;
-
-        if (match[3] === '半') {
-          minute = 30;
-        } else if (match[3] && match[3].endsWith('分')) {
-          minute = parseInt(match[3].replace('分', ''), 10);
-        }
-      } else {
-        // 没有时段词
-        // 24小时制：数字 13-23 直接认为是明确时间
-        if (hourNum >= 13 && hourNum <= 23) {
-          hour = hourNum;
-          hasTimePoint = true;
-          if (match[3] === '半') {
-            minute = 30;
-          }
-        }
-        // 数字 1-12 没有时段词，不猜测
       }
     }
   }
@@ -680,7 +793,7 @@ export function extractDueTime(content: string, baseTimestamp: number): string {
     } else {
       // 精确匹配：日期词后面紧跟"之前"或"前"
       // 例如："本周五前"匹配，"今天要提前"不匹配
-      const deadlineRegex = /(今天|明天|后天|(?:本|下)?周[一二三四五六日天])(之前|前)/;
+      const deadlineRegex = /(今天|明天|后天|今晚|明晚|明早|今早|(?:本|下)?周[一二三四五六日天])(之前|前)/;
       if (deadlineRegex.test(content)) {
         isDeadline = true;
       }

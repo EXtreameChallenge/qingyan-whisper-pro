@@ -218,7 +218,7 @@ export struct InsightsPage {
 
     for (let i = 0; i < all.length; i++) {
       const item: IntelligenceItem = all[i];
-      if (item.category === IntelligenceCategory.TODO) {
+      if (item.hasAction) {
         todo = todo + 1;
         if (item.isCompleted) {
           completed = completed + 1;

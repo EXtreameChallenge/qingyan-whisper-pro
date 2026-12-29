@@ -255,9 +255,23 @@ export class ReminderService {
       tapDismissed: true
     };
 
+    const key: string = KEY_PREFIX_REM + todo.todoId;
     try {
+      // 幂等：同一待办重复设置提醒时先取消旧代理提醒，再发布新 ID。
+      // 旧实现直接覆盖 rem_<todoId>，系统提醒池里会残留无法再被取消的孤儿提醒。
+      const previousId: number = await this.readId(context, key);
+      if (previousId > 0) {
+        try {
+          await reminderAgentManager.cancelReminder(previousId);
+        } catch (cancelError) {
+          const cancelErr = cancelError as BusinessError;
+          hilog.warn(DOMAIN, TAG, 'cancel previous reminder failed: id=%{public}d code=%{public}d msg=%{public}s',
+            previousId, cancelErr.code, String(cancelErr.message));
+        }
+        await this.removeKey(context, key);
+      }
       const reminderId: number = await reminderAgentManager.publishReminder(req);
-      await this.saveId(context, KEY_PREFIX_REM + todo.todoId, reminderId);
+      await this.saveId(context, key, reminderId);
       return { ok: true, message: '提醒已设置', reminderId: reminderId };
     } catch (error) {
       const err = error as BusinessError;

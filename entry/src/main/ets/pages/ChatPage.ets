@@ -391,6 +391,7 @@ export struct ChatPage {
    */
   private structuredHits(query: string): RetrievedItem[] {
     const out: RetrievedItem[] = [];
+    const seen: Set<string> = new Set<string>();
     const asksPending: boolean = /没完成|未完成|还没|剩下|待办|要做|该做/.test(query);
     const asksDone: boolean = /完成了|做完了|已完成/.test(query);
     const asksImportant: boolean = /重要|紧急|@我|找我/.test(query);
@@ -398,7 +399,8 @@ export struct ChatPage {
     const dayStart: number = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     for (let i = 0; i < this.intelItems.length; i++) {
       const it: IntelligenceItem = this.intelItems[i];
-      const isTodo: boolean = it.category === IntelligenceCategory.TODO;
+      // 架构 2.3.5：是否待办看 hasAction，不再看 category === TODO
+      const isTodo: boolean = it.hasAction;
       let hit: boolean = false;
       if (asksPending && isTodo && !it.isCompleted) {
         hit = true;
@@ -416,6 +418,11 @@ export struct ChatPage {
       const state: string = isTodo ? (it.isCompleted ? '[已完成] ' : '[未完成] ') : '[情报] ';
       const text: string = state + (it.actionItem.length > 0 ? it.actionItem : it.summary) + due +
         (it.groupName.length > 0 ? '｜来自 ' + it.groupName : '');
+      // 同标题同状态的多条记录（例如重复导入/多条 @我 指向同一任务）只展示一次
+      if (seen.has(text)) {
+        continue;
+      }
+      seen.add(text);
       out.push({ text: text, score: 100 });
       if (out.length >= 5) {
         return out;
@@ -425,7 +432,12 @@ export struct ChatPage {
       for (let i = 0; i < this.intelItems.length && out.length < 5; i++) {
         const it: IntelligenceItem = this.intelItems[i];
         if (it.timestamp >= dayStart) {
-          out.push({ text: '[今日] ' + (it.actionItem.length > 0 ? it.actionItem : it.summary), score: 100 });
+          const todayText: string = '[今日] ' + (it.actionItem.length > 0 ? it.actionItem : it.summary);
+          if (seen.has(todayText)) {
+            continue;
+          }
+          seen.add(todayText);
+          out.push({ text: todayText, score: 100 });
         }
       }
     }
@@ -704,6 +716,7 @@ export struct ChatPage {
     try {
       const item: IntelligenceItem = new IntelligenceItem();
       item.category = IntelligenceCategory.TODO;
+      item.hasAction = true;
       item.actionItem = title;
       item.summary = (asSchedule ? '来自 AI 助理的日程｜' : '来自 AI 助理｜') + msg.text.substring(0, 80);
       item.dueTime = due;

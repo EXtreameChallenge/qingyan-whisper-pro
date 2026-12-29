@@ -46,7 +46,14 @@ const MAX_MESSAGES: number = 50;
  */
 const STOP_WORDS: string[] = [
   '注意', '提示', '备注', '时间', '地点', '要求', '截止', '说明',
-  '通知', '提醒', '例如', '比如', '格式', '主题', '内容'
+  '通知', '提醒', '例如', '比如', '格式', '主题', '内容',
+  '公告', '竞赛通知', '重要通知', '紧急通知', '温馨提示', '会议通知'
+];
+
+/** 昵称里不应出现的时间/公告特征词（防止把「下周三下午16:00」当成发送人） */
+const SENDER_TIME_HINTS: string[] = [
+  '今天', '明天', '后天', '今晚', '明晚', '明早', '周', '星期',
+  '点', '上午', '下午', '中午', '晚上', '早上', '凌晨', '截止', '截至'
 ];
 
 /** 分隔线：整行由 ≥5 个 - – — _ = 组成（允许首尾空白） */
@@ -61,8 +68,8 @@ const RE_PLAIN_TIME: RegExp = /^(\d{4}[-/]\d{1,2}[-/]\d{1,2}\s+\d{1,2}:\d{1,2}(?
 /** ③ 昵称 + 时分（整行无冒号，内容在下一行） */
 const RE_NICK_TIME: RegExp = /^([一-龥A-Za-z0-9_]{1,12})\s+(\d{1,2}:\d{1,2}(?::\d{1,2})?)\s*$/;
 
-/** ④ 昵称：内容（昵称 1~12 字，不含空格、标点与冒号） */
-const RE_NICK_COLON: RegExp = /^([一-龥A-Za-z0-9_]{1,12})\s*[：:]\s*/;
+/** ④ 昵称：内容（昵称 1~12 字；允许「学习委员 王芳」这种带一个空格的昵称，第二段不能是纯数字） */
+const RE_NICK_COLON: RegExp = /^([一-龥A-Za-z0-9_]{1,8}(?:\s+[一-龥A-Za-z][一-龥A-Za-z0-9_]{0,5})?)\s*[：:]\s*/;
 
 /** ⑥ 序号 / 待办前缀：1. 1、 1) ①-⑩ - [ ] - * */
 const RE_BULLET: RegExp = /^(?:\d{1,2}[.、)]|[①②③④⑤⑥⑦⑧⑨⑩]|[-*]\s*(?:\[ \])?)\s*/;
@@ -90,13 +97,66 @@ export function isSeparatorLine(line: string): boolean {
 }
 
 /** 停用词判定：昵称命中词表时不构成发送者头部 */
-function isStopWord(word: string): boolean {
+export function isStopWord(word: string): boolean {
   for (let i = 0; i < STOP_WORDS.length; i++) {
     if (word === STOP_WORDS[i]) {
       return true;
     }
   }
   return false;
+}
+
+/** 发送人昵称合法性：排除停用词、纯数字、时间句片段与公告标签 */
+export function isValidSenderName(name: string): boolean {
+  const candidate: string = (name ?? '').trim();
+  if (candidate.length === 0 || candidate.length > 12) {
+    return false;
+  }
+  if (isStopWord(candidate) || /^\d+$/.test(candidate)) {
+    return false;
+  }
+  if (candidate.indexOf('：') >= 0 || candidate.indexOf(':') >= 0) {
+    return false;
+  }
+  for (let i = 0; i < SENDER_TIME_HINTS.length; i++) {
+    if (candidate.indexOf(SENDER_TIME_HINTS[i]) >= 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * 从一段消息正文中解析发送人（无状态，供通知入口复用，避免与拆条规则漂移）。
+ * 支持「【群名】张三：…」「[时间] 张三：…」「学习委员 王芳：…」；
+ * 停用词、时间冒号（16:00）、公告前缀一律返回空串，不臆造发送人。
+ */
+export function parseSenderName(content: string): string {
+  if (content === null || content === undefined) {
+    return '';
+  }
+  let text: string = content.trim();
+  if (text.length === 0) {
+    return '';
+  }
+  const bracket: RegExpMatchArray | null = text.match(RE_BRACKET_TIME);
+  if (bracket !== null) {
+    text = text.substring(bracket[0].length);
+  } else {
+    const plain: RegExpMatchArray | null = text.match(RE_PLAIN_TIME);
+    if (plain !== null) {
+      text = text.substring(plain[0].length);
+    }
+  }
+  text = text.replace(/^【[^】]{1,20}】\s*/, '');
+  if (/^\d{1,2}[:：]\d{2}/.test(text)) {
+    return '';
+  }
+  const nickColon: RegExpMatchArray | null = text.match(RE_NICK_COLON);
+  if (nickColon !== null && isValidSenderName(nickColon[1])) {
+    return nickColon[1].trim();
+  }
+  return '';
 }
 
 /**
@@ -122,9 +182,9 @@ function parseHeader(line: string): ParsedHeader | null {
   // ① / ②：已识别到时间头，再找昵称冒号
   if (time.length > 0) {
     const nickColon: RegExpMatchArray | null = rest.match(RE_NICK_COLON);
-    if (nickColon !== null && !isStopWord(nickColon[1])) {
+    if (nickColon !== null && isValidSenderName(nickColon[1])) {
       const header: ParsedHeader = {
-        sender: nickColon[1],
+        sender: nickColon[1].trim(),
         time: time,
         content: rest.substring(nickColon[0].length).trim()
       };
@@ -141,7 +201,7 @@ function parseHeader(line: string): ParsedHeader | null {
 
   // ③ 昵称 + 时分，整行无冒号，内容在下一行
   const nickTime: RegExpMatchArray | null = rest.match(RE_NICK_TIME);
-  if (nickTime !== null && !isStopWord(nickTime[1])) {
+  if (nickTime !== null && isValidSenderName(nickTime[1])) {
     const header: ParsedHeader = {
       sender: nickTime[1],
       time: nickTime[2],
@@ -152,9 +212,9 @@ function parseHeader(line: string): ParsedHeader | null {
 
   // ④ 昵称：内容
   const nickColon: RegExpMatchArray | null = rest.match(RE_NICK_COLON);
-  if (nickColon !== null && !isStopWord(nickColon[1])) {
+  if (nickColon !== null && isValidSenderName(nickColon[1])) {
     const header: ParsedHeader = {
-      sender: nickColon[1],
+      sender: nickColon[1].trim(),
       time: '',
       content: rest.substring(nickColon[0].length).trim()
     };

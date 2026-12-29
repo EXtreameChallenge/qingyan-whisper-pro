@@ -4,7 +4,10 @@ import { IntelligenceItem, IntelligenceCategory } from '../models/IntelligenceIt
 import { IntelligenceDao } from '../database/IntelligenceDao';
 import { ApiClientService, MessageAnalysis } from '../services/ApiClientService';
 import { SettingsService } from '../utils/SettingsService';
-import { containsAnyKeyword, classifyByRules, extractTodoDetails, extractDueTime, extractPerson, extractLocation } from './RuleClassifier';
+import {
+  containsAnyKeyword, classifyByRules, extractTodoDetails, extractDueTime, extractPerson, extractLocation,
+  detectActionableTask
+} from './RuleClassifier';
 import { OnDeviceNlpService, NlpAnalysis } from '../services/OnDeviceNlpService';
 import { refineTitle, refineSummary, isLikelyCopy } from './SmartRefiner';
 import { extractEntities, entitiesToJson, entityTypeLabel, EntityItem } from './EntityExtractor';
@@ -150,6 +153,10 @@ export class AIExtractService {
           title = refineTitle(notification.content, category, dueTime, location);
         }
         intelligence.actionItem = title;
+        // 架构 2.3.5：API 结果同样按「分类性质 + 实际可执行性」分离落库
+        intelligence.hasAction = category !== IntelligenceCategory.IGNORE &&
+          (category === IntelligenceCategory.TODO || detectActionableTask(notification.content, dueTime) ||
+            (dueTime.length > 0 && result.actionItem.trim().length > 0));
 
         // 摘要：API 摘要照搬/为空回退 SmartRefiner；保证落库 summary 非空、非原文照搬
         let summary: string = this.sanitizeSummary(result.summary, notification.content);
@@ -386,12 +393,14 @@ export class AIExtractService {
         intelligence.category = category;
 
         let dueTime: string = '';
-        // TASK-05-IMPLEMENT-001：TODO 类别提取行动项和截止时间
-        if (category === IntelligenceCategory.TODO) {
+        let hasAction: boolean = false;
+        // 架构 R2-B：分类标签只表达消息性质；所有非 IGNORE 消息都尝试抽时间与行动项，
+        // 真正决定「进待办 / 挂提醒 / 被助理当待办检索」的是 hasAction，不再要求 category === TODO。
+        if (category !== IntelligenceCategory.IGNORE) {
           const todoDetails = extractTodoDetails(notification.content, notification.timestamp);
           dueTime = todoDetails.dueTime;
           // 增强层：规则解析不出截止时间时，用端侧识别的 DATETIME 实体再跑一次规则解析。
-          // 主链路结果非空时完全不介入，故不影响已通过的 41/41 与 130 条回归。
+          // 主链路结果非空时完全不介入，故不影响既有语义测试口径。
           if (dueTime.length === 0 && nlp.available) {
             for (const entity of nlp.entities) {
               // EntityType.DATETIME 的字符串值为 'datetime'
@@ -406,12 +415,13 @@ export class AIExtractService {
               }
             }
           }
-          // 标题由 SmartRefiner 提炼：非空、非照搬；不再因 actionItem 为空丢弃整条待办
-          intelligence.actionItem = refineTitle(notification.content, category, dueTime, location);
-        } else {
-          intelligence.actionItem = '';
-          dueTime = '';
+          hasAction = category === IntelligenceCategory.TODO || detectActionableTask(notification.content, dueTime);
+          // 标题由 SmartRefiner 提炼：非空、非照搬；只有确实可执行才写行动项，纯情报留空
+          intelligence.actionItem = hasAction
+            ? refineTitle(notification.content, category, dueTime, location)
+            : '';
         }
+        intelligence.hasAction = hasAction;
 
         // 摘要由 SmartRefiner 合成：结构化事实优先，兜底通用句；单句消息不再置空
         intelligence.summary = refineSummary(notification.content, category, dueTime, location, person, mergedEntities);
@@ -474,7 +484,7 @@ export class AIExtractService {
     }
 
     const mentionCount = todayItems.filter((i: IntelligenceItem): boolean => i.category === IntelligenceCategory.MENTION_ME).length;
-    const todoCount = todayItems.filter((i: IntelligenceItem): boolean => i.category === IntelligenceCategory.TODO).length;
+    const todoCount = todayItems.filter((i: IntelligenceItem): boolean => i.hasAction).length;
     const importantCount = todayItems.filter((i: IntelligenceItem): boolean => i.category === IntelligenceCategory.IMPORTANT).length;
 
     return '今日情报简报：\n- @你的消息 ' + mentionCount + ' 条\n- 待办事项 ' + todoCount + ' 个\n- 重要通知 ' + importantCount + ' 条';

@@ -8,6 +8,7 @@ import { DatabaseHelper, formatDbError } from '../database/DatabaseHelper';
 import { notifyDataChanged } from './DataRefreshBus';
 import { ReminderService, TodoRemindInput } from './ReminderService';
 import { DataScope } from '../utils/DataScope';
+import { parseSenderName } from '../utils/MessageSplitter';
 import { common } from '@kit.AbilityKit';
 
 const DOMAIN = 0x0002;
@@ -161,7 +162,7 @@ export class NotificationListenerService {
       seen.add(id);
       try {
         const item: IntelligenceItem | null = await this.intelligenceDao.getById(id);
-        if (item === null || item.category !== IntelligenceCategory.TODO || item.isCompleted) {
+        if (item === null || !item.hasAction || item.isCompleted) {
           continue;
         }
         if (item.dueTime === undefined || item.dueTime === null || item.dueTime.trim().length === 0) {
@@ -188,11 +189,13 @@ export class NotificationListenerService {
    * 解析通知内容，提取发送人和群名
    */
   parseSenderAndGroup(content: string): SenderGroupInfo {
-    const groupMatch = content.match(/【(.+?)】/);
-    const senderMatch = content.match(/^(.+?)[:：]/);
+    const text: string = content ?? '';
+    const groupMatch = text.match(/【([^】]{1,20})】/);
+    // 与多消息拆条共用同一条发送人解析规则：停用词 / 时间冒号 / 公告前缀不会被当成人名。
+    const sender: string = parseSenderName(text);
 
     const info: SenderGroupInfo = {
-      sender: senderMatch ? senderMatch[1] : '',
+      sender: sender,
       groupName: groupMatch ? groupMatch[1] : ''
     };
     return info;

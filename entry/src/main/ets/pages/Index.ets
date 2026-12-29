@@ -713,7 +713,7 @@ struct Index {
     let raw: string = '';
     for (let i = 0; i < this.todayItems.length; i++) {
       const item: IntelligenceItem = this.todayItems[i];
-      if (item.category !== IntelligenceCategory.TODO || item.isCompleted) {
+      if (!item.hasAction || item.isCompleted) {
         continue;
       }
       const due: string = item.dueTime ?? '';
@@ -782,7 +782,7 @@ struct Index {
       );
     } else if (this.categoryTabIndex === 2) {
       this.filteredItems = this.todayItems.filter((item: IntelligenceItem): boolean =>
-        item.category === IntelligenceCategory.TODO
+        item.hasAction
       );
     } else if (this.categoryTabIndex === 3) {
       this.filteredItems = this.todayItems.filter((item: IntelligenceItem): boolean =>
@@ -1180,7 +1180,7 @@ struct Index {
               continue;
             }
             reminded.add(item.id);
-            if (item.category === IntelligenceCategory.TODO && !item.isCompleted
+            if (item.hasAction && !item.isCompleted
               && item.dueTime.trim().length > 0) {
               const remindOp = await ReminderService.getInstance().scheduleForTodo(hostCtx, {
                 todoId: item.id,
@@ -2457,13 +2457,14 @@ struct Index {
         }
         .width('100%')
         .height('100%')
-        .padding({ left: 20, right: 20 })
+        // 悬浮 Dock 真实占位：Dock 底距 + 胶囊高度 + 12vp 呼吸位。
+        // 用 List 底部内边距收住视口，空态/短列表不会被 Dock 盖住（contentEndOffset 只加滚动余量，治不了短内容）。
+        .padding({ left: 20, right: 20, bottom: this.dockBottom() + Layout.TAB_BAR_HEIGHT + 12 })
         .scrollBar(BarState.Off)
         // R21-BUGFIX：空态下关掉弹性回弹。内容不足一屏时 Spring 会让整页跟着
         // 拖拽/误触上下弹一下，与空状态的静态陈述冲突；有卡片时保留回弹手感。
         .edgeEffect(this.filteredItems.length === 0 ? EdgeEffect.None : EdgeEffect.Spring)
         .fadingEdge(false)
-        .contentEndOffset(this.listClearance())
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
       }
       .width('100%')
@@ -2880,7 +2881,8 @@ struct IntelligenceCard {
       case IntelligenceCategory.MENTION_ME: return '@我';
       case IntelligenceCategory.TODO: return '待办';
       case IntelligenceCategory.IMPORTANT: return '重要';
-      default: return '其他';
+      // OTHER 里被判定为可执行任务的消息（如「明天下午3点前交实验报告」）按实际语义标为待办
+      default: return this.item.hasAction ? '待办' : '其他';
     }
   }
 
@@ -2920,7 +2922,7 @@ struct IntelligenceCard {
   }
 
   isOverdue(): boolean {
-    if (this.item.category !== IntelligenceCategory.TODO || this.item.isCompleted) {
+    if (!this.item.hasAction || this.item.isCompleted) {
       return false;
     }
     if (!this.item.dueTime) {
