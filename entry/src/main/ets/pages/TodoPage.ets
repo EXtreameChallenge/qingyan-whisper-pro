@@ -520,7 +520,7 @@ export struct TodoPage {
         if (this.focusFallback) {
           Text('实况窗不可用 · 页内计时中')
             .fontFamily(Typography.SANS_FAMILY)
-            .fontSize(10)
+            .fontSize(11)
             .fontColor($r('app.color.color_text_tertiary'))
         }
       }
@@ -945,7 +945,7 @@ export struct TodoPage {
   metaTag(text: string) {
     Text(text)
       .fontFamily(Typography.FAMILY)
-      .fontSize(10)
+      .fontSize(11)
       .fontColor($r('app.color.color_text_secondary'))
       .backgroundColor($r('app.color.color_bg_page'))
       .borderRadius(4)
@@ -1004,7 +1004,7 @@ export struct TodoPage {
           if (this.isOverdue(item)) {
             Text('逾期' + this.getOverdueDays(item) + '天')
               .fontFamily(Typography.FAMILY)
-              .fontSize(10)
+              .fontSize(11)
               .fontColor($r('app.color.color_overdue'))
               .backgroundColor($r('app.color.color_overdue_bg'))
               .borderRadius(4)
@@ -1013,7 +1013,7 @@ export struct TodoPage {
           Blank()
           Text('删除')
             .fontFamily(Typography.FAMILY)
-            .fontSize(10)
+            .fontSize(11)
             .fontColor($r('app.color.color_overdue'))
             .padding({ left: 4, right: 4, top: 1, bottom: 1 })
             .onClick(() => {

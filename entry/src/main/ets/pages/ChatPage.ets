@@ -13,6 +13,7 @@ import { common } from '@kit.AbilityKit';
 import { VoiceInputService } from '../services/VoiceInputService';
 import { TtsService } from '../services/TtsService';
 import { FontSize, Layout, Radius, ShadowToken, Typography, Weight } from '../constants/DesignTokens';
+import { showDangerConfirm } from '../components/DangerDialog';
 
 const DOMAIN = 0x0006;
 const TAG = 'ChatPage';
@@ -44,10 +45,9 @@ interface RetrievedItem {
 }
 
 /**
- * R22（第五优先级）：RAG 问答。
+ * V7 本地 RAG 问答（离线，不联网）。
  *   ① 本地检索：对消息库（IntelligenceDao + NotificationDao）按字面重合打分取 Top-K；
- *   ② 生成：把检索结果作为上下文，真实 HTTP 调用配置的大模型端点（智谱 GLM 同协议）；
- *   ③ 失败/未配置 → 本地兜底：直接把检索结果组织成回答，来源标记「本地兜底」。
+ *   ② 回答：本地规则把检索命中片段 { text, score } 整理成回答，来源统一「本地检索 · 本地规则」。
  * 气泡 UI：用户右、AI 左，AI 气泡底部带来源与检索条数徽标。
  */
 @Entry
@@ -68,8 +68,8 @@ export struct ChatPage {
   @Local currentSession: string = SESSION_ID;
   @Local sessions: ChatSessionBrief[] = [];
   @Local sidebarOpen: boolean = true;
-  /** R27：手机窄屏历史抽屉开关 */
-  @Local showHistorySheet: boolean = false;
+  /** 手机窄屏会话抽屉开关（bindSheet 半模态面板） */
+  @Local showSessionDrawer: boolean = false;
   /** 语音输入录音中（ASR 会话，VoiceInputService） */
   @Local recording: boolean = false;
   /** 当前正在朗读的 AI 消息 id；0 表示无播报（TtsService） */
@@ -292,19 +292,8 @@ export struct ChatPage {
       promptAction.showToast({ message: '回答生成中，稍后再清空' });
       return;
     }
-    promptAction.showDialog({
-      title: '清空聊天记录',
-      message: '将删除本地保存的全部对话（不影响你的消息库与待办），操作不可恢复。',
-      buttons: [
-        { text: '取消', color: $r('app.color.color_text_tertiary') },
-        { text: '清空', color: $r('app.color.color_danger') }
-      ]
-    }).then((result: promptAction.ShowDialogSuccessResponse) => {
-      if (result.index === 1) {
-        this.doClearHistory();
-      }
-    }).catch(() => {
-      // 弹窗被取消，无需处理
+    showDangerConfirm('清空聊天记录', '将删除本机保存的对话记录，此操作不可恢复。是否继续？', '清空', () => {
+      this.doClearHistory();
     });
   }
 
@@ -373,9 +362,9 @@ export struct ChatPage {
 
   private localAnswer(query: string, hits: RetrievedItem[]): string {
     if (hits.length === 0) {
-      return '（本地兜底）消息库里没有检索到与这个问题相关的内容。可以换个关键词，或导入更多群消息后再试。';
+      return '（本地规则整理）消息库里没有检索到与这个问题相关的内容。可以换个关键词，或导入更多群消息后再试。';
     }
-    let out: string = '（本地兜底）检索到 ' + hits.length + ' 条相关内容：\n';
+    let out: string = '（本地规则整理）检索到 ' + hits.length + ' 条相关内容：\n';
     for (let i = 0; i < hits.length; i++) {
       out = out + (i + 1) + '. ' + hits[i].text.substring(0, 60) + '\n';
     }
@@ -783,7 +772,7 @@ export struct ChatPage {
           .fontWeight(Weight.TITLE)
           .fontColor($r('app.color.color_text_primary'))
           .textAlign(TextAlign.Center)
-        Text('我会先在你本地消息库里检索，再用本地规则整理回答（当前版本不联网）')
+        Text('我会先在你的本地消息库检索相关内容，再用本地规则整理回答（本地检索 · 离线可用）')
           .fontFamily(Typography.SANS_FAMILY)
           .fontSize(12.5)
           .fontColor($r('app.color.color_text_tertiary'))
@@ -910,7 +899,7 @@ export struct ChatPage {
             Row({ space: 6 }) {
               Text(this.speakingMsgId === msg.id ? '停止朗读' : '朗读')
                 .fontFamily(Typography.SANS_FAMILY)
-                .fontSize(9)
+                .fontSize(11)
                 .fontColor(this.themeAccent)
                 .padding({ left: 6, right: 6, top: 2, bottom: 2 })
                 .borderRadius(6)
@@ -918,9 +907,9 @@ export struct ChatPage {
                 .onClick(() => {
                   this.toggleSpeak(msg);
                 })
-              Text(msg.source === 'api' ? '大模型生成' : '本地兜底')
+              Text('本地检索 · 本地规则')
                 .fontFamily(Typography.SANS_FAMILY)
-                .fontSize(9)
+                .fontSize(11)
                 .fontColor(msg.source === 'api' ? $r('app.color.color_success') : $r('app.color.color_due_soon'))
                 .backgroundColor($r('app.color.color_bg_page'))
                 .padding({ left: 6, right: 6, top: 2, bottom: 2 })
@@ -928,7 +917,7 @@ export struct ChatPage {
               if (msg.retrieved > 0) {
                 Text('检索 ' + msg.retrieved + ' 条')
                   .fontFamily(Typography.SANS_FAMILY)
-                  .fontSize(9)
+                  .fontSize(11)
                   .fontColor($r('app.color.color_text_tertiary'))
                   .backgroundColor($r('app.color.color_bg_page'))
                   .padding({ left: 6, right: 6, top: 2, bottom: 2 })
@@ -937,7 +926,7 @@ export struct ChatPage {
               if (msg.acted.length === 0) {
                 Text('设为待办')
                   .fontFamily(Typography.SANS_FAMILY)
-                  .fontSize(9)
+                  .fontSize(11)
                   .fontColor(this.themeAccent)
                   .padding({ left: 6, right: 6, top: 2, bottom: 2 })
                   .borderRadius(6)
@@ -947,7 +936,7 @@ export struct ChatPage {
                   })
                 Text('添加日程')
                   .fontFamily(Typography.SANS_FAMILY)
-                  .fontSize(9)
+                  .fontSize(11)
                   .fontColor(this.themeAccent)
                   .padding({ left: 6, right: 6, top: 2, bottom: 2 })
                   .borderRadius(6)
@@ -958,7 +947,7 @@ export struct ChatPage {
               } else {
                 Text(msg.acted === 'schedule' ? '已加入日程' : '已加入待办')
                   .fontFamily(Typography.SANS_FAMILY)
-                  .fontSize(9)
+                  .fontSize(11)
                   .fontColor($r('app.color.color_success'))
                   .backgroundColor($r('app.color.color_bg_page'))
                   .padding({ left: 6, right: 6, top: 2, bottom: 2 })
@@ -1039,7 +1028,7 @@ export struct ChatPage {
 
   /** R26 侧栏会话行：预览 + 时间 + 条数；选中态底色区分 */
   @Builder
-  sessionRow(s: ChatSessionBrief) {
+  sessionRow(s: ChatSessionBrief, fromSheet: boolean) {
     Row({ space: 10 }) {
       // R36：选中指示条。未选中也占位（透明），否则切换会话时整行文字左右跳动
       Column()
@@ -1059,12 +1048,12 @@ export struct ChatPage {
         Row() {
           Text(this.fmtTime(s.timestamp))
             .fontFamily(Typography.SANS_FAMILY)
-            .fontSize(10)
+            .fontSize(11)
             .fontColor($r('app.color.color_text_tertiary'))
           Blank()
           Text(s.count.toString() + ' 条')
             .fontFamily(Typography.SANS_FAMILY)
-            .fontSize(10)
+            .fontSize(11)
             .fontColor($r('app.color.color_text_tertiary'))
         }
         .width('100%')
@@ -1082,6 +1071,9 @@ export struct ChatPage {
       : $r('app.color.color_bg_card'))
     .border({ width: 1, color: $r('app.color.color_card_hairline') })
     .onClick(() => {
+      if (fromSheet) {
+        this.showSessionDrawer = false;
+      }
       this.switchSession(s.sessionId);
     })
   }
@@ -1124,7 +1116,7 @@ export struct ChatPage {
       List({ space: Layout.SPLIT_LIST_GAP + 4 }) {
         ForEach(this.sessions, (s: ChatSessionBrief) => {
           ListItem() {
-            this.sessionRow(s)
+            this.sessionRow(s, false)
           }
         }, (s: ChatSessionBrief): string => s.sessionId + '_' + s.count.toString() + '_' + s.timestamp.toString())
       }
@@ -1181,13 +1173,15 @@ export struct ChatPage {
         Row({ space: 8 }) {
           // 汉堡菜单（44×44 触控热区）
           Text('☰')
+            .accessibilityText('打开会话列表')
             .fontSize(18)
             .fontColor($r('app.color.color_text_primary'))
             .width(44)
             .height(44)
             .textAlign(TextAlign.Center)
             .onClick(() => {
-              this.showHistorySheet = true;
+              this.loadSessions();
+              this.showSessionDrawer = true;
             })
           // 当前会话标题
           Text(this.currentSession === SESSION_ID ? '新对话' : '对话')
@@ -1354,111 +1348,87 @@ export struct ChatPage {
           : 16 + this.bottomInset
       })
       .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
+    }
+    .width('100%')
+    .height('100%')
+  }
 
-      // R27 手机历史抽屉（半模态浮层）
-      if (this.showHistorySheet) {
-        Column() {
-          // 点击遮罩关闭
+  /** 手机窄屏 bindSheet 会话抽屉：历史会话列表 / 新建会话 / 切换会话 / 清空记录 */
+  @Builder
+  sessionDrawerSheet() {
+    Column({ space: 0 }) {
+      Row({ space: 10 }) {
+        Text('会话列表')
+          .fontFamily(Typography.FAMILY)
+          .fontSize(17)
+          .fontWeight(Weight.TITLE)
+          .fontColor($r('app.color.color_text_primary'))
+          .layoutWeight(1)
+        Text('+ 新建会话')
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(13)
+          .fontColor(Color.White)
+          .padding({ left: 12, right: 12, top: 7, bottom: 7 })
+          .backgroundColor(this.themeAccent)
+          .borderRadius(16)
+          .onClick(() => {
+            this.showSessionDrawer = false;
+            this.newSession();
+          })
+        SymbolGlyph($r('sys.symbol.xmark'))
+          .accessibilityText('关闭会话列表')
+          .fontSize(16)
+          .fontColor([$r('app.color.color_text_secondary')])
+          .width(34)
+          .height(34)
+          .onClick(() => {
+            this.showSessionDrawer = false;
+          })
+      }
+      .width('100%')
+      .padding({ left: 20, right: 16, top: 12, bottom: 12 })
+      .alignItems(VerticalAlign.Center)
+
+      if (this.sessions.length === 0) {
+        Text('暂无历史会话，发送第一条消息后自动保存')
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(13)
+          .fontColor($r('app.color.color_text_tertiary'))
+          .textAlign(TextAlign.Center)
+          .width('100%')
+          .padding(24)
+      } else {
+        List({ space: Layout.SPLIT_LIST_GAP + 4 }) {
+          ForEach(this.sessions, (s: ChatSessionBrief) => {
+            ListItem() {
+              this.sessionRow(s, true)
+            }
+          }, (s: ChatSessionBrief): string => s.sessionId + '_' + s.count.toString() + '_' + s.timestamp.toString())
         }
         .width('100%')
-        .height('100%')
-        .backgroundColor('rgba(0,0,0,0.4)')
-        .position({ x: 0, y: 0 })
-        .zIndex(99)
-        .onClick(() => {
-          this.showHistorySheet = false;
-        })
+        .layoutWeight(1)
+        .padding({ left: 14, right: 14, top: 4, bottom: 8 })
+        .scrollBar(BarState.Off)
+      }
 
-        // R34：抽屉面板——暖沙色背景 + 卡片化会话列表
-        Column({ space: 0 }) {
-          Row({ space: 8 }) {
-            Text('历史会话')
-              .fontFamily(Typography.FAMILY)
-              .fontSize(16)
-              .fontWeight(FontWeight.Bold)
-              .fontColor($r('app.color.color_text_primary'))
-              .layoutWeight(1)
-            Text('新建')
-              .fontFamily(Typography.SANS_FAMILY)
-              .fontSize(13)
-              .fontColor(Color.White)
-              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-              .backgroundColor(this.themeAccent)
-              .borderRadius(14)
-              .onClick(() => {
-                this.showHistorySheet = false;
-                this.newSession();
-              })
-            // R37：字符图标收口为系统符号（D-005）
-            SymbolGlyph($r('sys.symbol.xmark'))
-              .accessibilityText('关闭历史会话')
-              .fontSize(15)
-              .fontColor([$r('app.color.color_text_secondary')])
-              .width(32)
-              .height(32)
-              .onClick(() => {
-                this.showHistorySheet = false;
-              })
-          }
+      if (this.historyCount > 0) {
+        Text('清空当前会话记录')
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(13)
+          .fontColor($r('app.color.color_danger'))
+          .textAlign(TextAlign.Center)
           .width('100%')
-          .padding({ left: 16, right: 12, top: 16, bottom: 12 })
-
-          List({ space: Layout.SPLIT_LIST_GAP + 4 }) {
-            ForEach(this.sessions, (s: ChatSessionBrief) => {
-              ListItem() {
-                Column({ space: 3 }) {
-                  Text(s.lastText.length > 0 ? s.lastText : '（空会话）')
-                    .fontFamily(Typography.SANS_FAMILY)
-                    .fontSize(13)
-                    .fontColor($r('app.color.color_text_primary'))
-                    .maxLines(2)
-                    .textOverflow({ overflow: TextOverflow.Ellipsis })
-                    .width('100%')
-                  Row() {
-                    Text(this.fmtTime(s.timestamp))
-                      .fontFamily(Typography.SANS_FAMILY)
-                      .fontSize(10)
-                      .fontColor($r('app.color.color_text_tertiary'))
-                    Blank()
-                    Text(s.count.toString() + ' 条')
-                      .fontFamily(Typography.SANS_FAMILY)
-                      .fontSize(10)
-                      .fontColor($r('app.color.color_text_tertiary'))
-                  }
-                  .width('100%')
-                }
-                .width('100%')
-                .padding({ left: 10, right: 12, top: 12, bottom: 12 })
-                .borderRadius(Radius.CARD_COMPACT)
-                // R36：与侧栏会话卡同款白底 + 发丝描边，去掉 #F3EBE0/#E6DAC9 色块
-                .backgroundColor(s.sessionId === this.currentSession
-                  ? $r('app.color.color_card_sand_selected')
-                  : $r('app.color.color_bg_card'))
-                .border({ width: 1, color: $r('app.color.color_card_hairline') })
-                .onClick(() => {
-                  this.showHistorySheet = false;
-                  this.switchSession(s.sessionId);
-                })
-              }
-            }, (s: ChatSessionBrief): string => s.sessionId + '_' + s.count.toString() + '_' + s.timestamp.toString())
-          }
-          .width('100%')
-          .layoutWeight(1)
-          .padding({ left: 12, right: 12, bottom: 40 })
-          .scrollBar(BarState.Off)
-        }
-        // R34：左侧抽屉——暖沙色背景，overlay 模式不挤压聊天区
-        // R36：走资源对（深色下自动切深），避免写死暖色在深色模式刺眼
-        .width('78%')
-        .height('100%')
-        .backgroundColor($r('app.color.color_chat_sidebar'))
-        .borderRadius({ topRight: 16, bottomRight: 16 })
-        .position({ x: 0, y: 0 })
-        .zIndex(100)
+          .padding({ top: 10, bottom: 10 })
+          .onClick(() => {
+            this.showSessionDrawer = false;
+            this.confirmClearHistory();
+          })
       }
     }
     .width('100%')
     .height('100%')
+    .padding({ bottom: 16 + this.bottomInset })
+    .backgroundColor($r('app.color.color_chat_sidebar'))
   }
 
   build() {
@@ -1498,13 +1468,22 @@ export struct ChatPage {
         .height('100%')
       }
     }
-    .title({ main: 'AI 问答', sub: '本地检索 · 离线兜底回答' })
+    .title({ main: 'AI 问答', sub: '本地检索 · 本地规则整理' })
     .titleMode(NavigationTitleMode.Mini)
     .hideTitleBar(true)
     .hideBackButton(true)
     .hideToolBar(true)
     .mode(NavigationMode.Stack)
     .backgroundColor($r('app.color.color_bg_page'))
+    .bindSheet(this.showSessionDrawer, this.sessionDrawerSheet(), {
+      height: SheetSize.MEDIUM,
+      dragBar: true,
+      showClose: false,
+      backgroundColor: $r('app.color.color_chat_sidebar'),
+      onDisappear: () => {
+        this.showSessionDrawer = false;
+      }
+    })
     .width('100%')
     .height('100%')
   }

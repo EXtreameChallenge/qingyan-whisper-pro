@@ -2,16 +2,15 @@ import { promptAction, router } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { TodoSideEffectService } from '../services/TodoSideEffectService';
-import { ApiClientService, ChatCompleteResult } from '../services/ApiClientService';
 import { IntelligenceDao } from '../database/IntelligenceDao';
 import { NotificationDao } from '../database/NotificationDao';
 import { notifyDataChanged } from '../services/DataRefreshBus';
 import { IntelligenceCategory, IntelligenceItem } from '../models/IntelligenceItem';
 import { FontSize, Layout, Radius, ShadowToken, Typography, Weight, getThemeAccent } from '../constants/DesignTokens';
 import { WindowMetricsService } from '../services/WindowMetricsService';
-import { extractJsonArray as sharedExtractJsonArray, stripCodeFence } from '../utils/AiTextSanitizer';
 import { parseEntities, EntityItem } from '../ai/EntityExtractor';
 import { TodoRemindBar } from '../components/TodoRemindBar';
+import { TaskStepsStore, TaskStepRecord } from '../services/TaskStepsStore';
 
 const DOMAIN = 0x0006;
 const TAG = 'TodoDetail';
@@ -80,12 +79,12 @@ export struct TodoDetail {
 
   @Local decomposeState: string = 'idle'; // idle | loading | done | error
   @Local steps: DecomposeStep[] = [];
-  @Local stepSource: string = ''; // api | local-fallback
+  @Local stepSource: string = ''; // api | local-fallback | persisted
   @Local stepError: string = '';
 
   private taskIdReal: number = -1;
   private taskNotificationId: number = 0;
-  private api: ApiClientService = new ApiClientService();
+  private stepsStore: TaskStepsStore = TaskStepsStore.getInstance();
   private todoDao: IntelligenceDao = new IntelligenceDao();
   private notificationDao: NotificationDao = new NotificationDao();
   private navStack: NavPathStack = new NavPathStack();
@@ -156,18 +155,51 @@ export struct TodoDetail {
       } else {
         this.taskRaw = '';
       }
-      // 换了一条待办：拆解状态必须复位，否则会显示上一条的步骤
+      // 换了一条待办：拆解状态先复位，再回填本地已保存的拆解步骤
       this.decomposeState = 'idle';
       this.steps = [];
       this.stepSource = '';
       this.stepError = '';
       this.rawExpanded = false;
+      await this.restoreSavedSteps(this.taskIdReal);
       hilog.info(DOMAIN, TAG, 'detail loaded id=%{public}d rawLen=%{public}d',
         this.taskIdReal, this.taskRaw.length);
     } catch (error) {
       hilog.error(DOMAIN, TAG, 'load task failed: %{public}s', String(error));
       this.loadErrorText = String(error);
       this.loadState = 'error';
+    }
+  }
+
+  /** 回填已保存拆解：本地 preferences 持久化（刷新/重启后「已加入」与步骤仍在） */
+  private async restoreSavedSteps(taskId: number): Promise<void> {
+    try {
+      const local: TaskStepRecord[] = await this.stepsStore.load(taskId);
+      if (local.length > 0) {
+        if (this.taskIdReal !== taskId) {
+          return;
+        }
+        this.steps = local.map((r: TaskStepRecord, i: number): DecomposeStep => {
+          return { index: i + 1, title: r.title, detail: r.detail, added: false };
+        });
+        this.stepSource = 'persisted';
+        this.decomposeState = 'done';
+        return;
+      }
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, 'restoreSavedSteps failed (silent): %{public}s', String(e));
+    }
+  }
+
+  /** 本地持久化保存拆解步骤（不联网） */
+  private async saveSteps(steps: DecomposeStep[]): Promise<void> {
+    const records: TaskStepRecord[] = steps.map((s: DecomposeStep, i: number): TaskStepRecord => {
+      return { index: i + 1, title: s.title, detail: s.detail };
+    });
+    try {
+      await this.stepsStore.save(this.taskIdReal, records);
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, 'local save steps failed: %{public}s', String(e));
     }
   }
 
@@ -220,62 +252,56 @@ export struct TodoDetail {
     }
   }
 
-  /** 本地兜底拆解：始终返回可执行 1-2-3 步骤（API 不可用时的降级，来源明确标记） */
+  /** 本地兜底拆解：按原文动作分隔与短语提炼 2~4 个贴合原文的步骤（不虚构外部事实） */
   private localDecompose(): DecomposeStep[] {
-    const goal: string = this.taskTitle.length > 0 ? this.taskTitle : '当前待办';
-    const due: string = this.taskDue.length > 0 ? this.humanDue() : '未设定截止时间';
-    return [
-      { index: 1, title: '明确目标与范围', detail: goal, added: false },
-      { index: 2, title: '准备材料并安排时间', detail: '截止时间：' + due, added: false },
-      { index: 3, title: '执行并回报结果', detail: '完成后向相关人同步进展', added: false }
-    ];
-  }
-
-  /**
-   * R30：提取 JSON 数组——取第一个 `[` 到最后一个 `]` 之间的内容。
-   * R36：实现收敛到 `utils/AiTextSanitizer`（洞察页 / 问候语 / 详情拆解共用同一份），
-   * 本方法只做委托，避免三处副本各自演化。
-   */
-  private extractJsonArray(raw: string): string {
-    return sharedExtractJsonArray(raw);
-  }
-
-  /**
-   * R30：解析大模型返回的步骤 JSON 数组。
-   *
-   * 旧版按「序号|标题|说明」逐行解析，但模型实际返回 `{"results":[{"index":1,...}]}` 格式，
-   * 导致原始 JSON 直接渲染到 UI。现在：
-   *   1. 先 extractJsonArray 提取 `[...]`；
-   *   2. JSON.parse 得到对象数组，逐条取 title/detail 字段；
-   *   3. 解析失败返回空数组（绝不把原始 JSON 字符串传给 UI）。
-   */
-  private parseSteps(raw: string): DecomposeStep[] {
-    const jsonStr: string = this.extractJsonArray(stripCodeFence(raw));
-    if (jsonStr.length === 0) {
-      hilog.warn(DOMAIN, TAG, 'parseSteps: no JSON array found in response');
-      return [];
+    const goal: string = this.taskTitle.trim().length > 0 ? this.taskTitle.trim() : '当前待办';
+    const summaryExtra: string = this.taskSummary.trim().length > 0 && this.taskSummary !== this.taskTitle
+      ? '，' + this.taskSummary.trim() : '';
+    const combined: string = goal + summaryExtra;
+    const normalized: string = combined
+      .replace(/然后|以及|并且|接着|随后|同时/g, '|')
+      .replace(/[，、；,;]/g, '|');
+    let parts: string[] = normalized.split('|')
+      .map((p: string): string => p.replace(/^(请|麻烦|帮忙|帮我|需要|记得|别忘了|要)+/, '').trim())
+      .filter((p: string): boolean => p.length >= 2);
+    if (parts.length < 2) {
+      parts = goal.split(/\s+/).map((p: string): string => p.trim()).filter((p: string): boolean => p.length >= 2);
     }
-    try {
-      const arr: Object[] = JSON.parse(jsonStr) as Object[];
-      if (!Array.isArray(arr) || arr.length === 0) {
-        hilog.warn(DOMAIN, TAG, 'parseSteps: parsed but empty or not array');
-        return [];
+    const uniq: string[] = [];
+    for (const p of parts) {
+      if (uniq.indexOf(p) < 0 && uniq.length < 4) {
+        uniq.push(p);
       }
-      const steps: DecomposeStep[] = [];
-      for (let i = 0; i < arr.length && steps.length < 5; i++) {
-        const obj: Record<string, Object> = arr[i] as Record<string, Object>;
-        const title: string = typeof obj['title'] === 'string' ? (obj['title'] as string).trim() : '';
-        const detail: string = typeof obj['detail'] === 'string' ? (obj['detail'] as string).trim() : '';
-        if (title.length === 0) {
-          continue;
+    }
+    const out: DecomposeStep[] = [];
+    const dueText: string = this.taskDue.length > 0 ? this.humanDue() : '';
+    if (uniq.length >= 2) {
+      for (let i = 0; i < uniq.length && out.length < 4; i++) {
+        const phrase: string = uniq[i];
+        const title: string = phrase.length > 12 ? phrase.substring(0, 12) : phrase;
+        let detail: string = phrase.length > title.length ? phrase.substring(0, 35) : '落实「' + phrase.substring(0, 18) + '」相关事项';
+        if (i === uniq.length - 1 && dueText.length > 0) {
+          detail = '完成并核对结果（截止：' + dueText + '）';
         }
-        steps.push({ index: steps.length + 1, title: title, detail: detail, added: false });
+        out.push({ index: out.length + 1, title: title, detail: detail, added: false });
       }
-      return steps;
-    } catch (error) {
-      hilog.error(DOMAIN, TAG, 'parseSteps: JSON.parse failed: %{public}s', String(error));
-      return [];
+      return out;
     }
+    // 单一连续短语：从原文提炼 2 个执行动作，标题仍取自原文关键词
+    const shortGoal: string = goal.length > 12 ? goal.substring(0, 12) : goal;
+    out.push({
+      index: 1,
+      title: shortGoal,
+      detail: '明确「' + goal.substring(0, 20) + '」的具体要求与所需材料',
+      added: false
+    });
+    out.push({
+      index: 2,
+      title: ('核对' + shortGoal).substring(0, 12),
+      detail: dueText.length > 0 ? '完成后核对结果并同步（截止：' + dueText + '）' : '完成后核对结果并同步进展',
+      added: false
+    });
+    return out;
   }
 
   /** R23：「+ 加入待办」——把单个步骤落成一条真实待办（轻量关联：摘要标注来源主任务） */
@@ -292,7 +318,7 @@ export struct TodoDetail {
       item.summary = '来自拆解：' + this.taskTitle + (step.detail.length > 0 ? '｜' + step.detail : '');
       item.dueTime = this.taskDue;
       item.confidence = 1;
-      item.processSource = this.stepSource === 'api' ? 'api' : 'rule';
+      item.processSource = 'rule';
       item.timestamp = Date.now();
       item.isRead = true;
       item.isCompleted = false;
@@ -319,6 +345,10 @@ export struct TodoDetail {
     }
   }
 
+  /**
+   * V7 B2：本地拆解步骤（离线，复用本地规则，不联网）。
+   * 按原文动作分隔与短语提炼 2~4 个贴合原文的步骤，结果写入 TaskStepsStore 持久化。
+   */
   async runDecompose(): Promise<void> {
     if (this.decomposeState === 'loading') {
       return;
@@ -327,38 +357,17 @@ export struct TodoDetail {
     this.steps = [];
     this.stepSource = '';
     this.stepError = '';
-    // R30：改为纯 JSON 数组输出——旧版「序号|标题|说明」逐行格式被模型忽略，
-    // 实际返回 {"results":[...]} 包装的 JSON，导致原始 JSON 渲染到 UI。
-    // 现在强制要求只输出 JSON 数组，前端 extractJsonArray + JSON.parse 解析。
-    const system: string = '你是效率专家。请把用户的任务拆解为 3-5 个可执行子步骤。' +
-      '只输出 JSON 数组，不要任何解释说明，不要 Markdown 标记，不要包裹在对象里。' +
-      '每个元素格式：{"title":"步骤标题(10字内)","detail":"一句话说明(30字内)"}。' +
-      '示例：[{"title":"阅读报名表","detail":"确认截止时间与所需材料"},{"title":"准备材料","detail":"整理身份证明与照片"}]';
-    const user: string = '待办：' + this.taskTitle +
-      (this.showSummary() ? '\n背景：' + this.taskSummary : '') +
-      (this.taskDue.length > 0 ? '\n截止时间：' + this.taskDue : '') +
-      (this.taskLocation.length > 0 ? '\n地点：' + this.taskLocation : '');
-    hilog.info(DOMAIN, TAG, 'decompose: calling chatComplete (real HTTP)');
-    // R22-FINAL v2：maxTokens 256→640。推理型模型（LongCat-2.0）会先产出
-    // reasoning_content，256 时常把 content 截成空，导致误走本地兜底。
-    const result: ChatCompleteResult = await this.api.chatComplete(system, user, 640);
-    if (result.ok && result.text.trim().length > 0) {
-      const parsed: DecomposeStep[] = this.parseSteps(result.text);
-      if (parsed.length > 0) {
-        this.steps = parsed;
-        this.stepSource = 'api';
-        this.decomposeState = 'done';
-        hilog.info(DOMAIN, TAG, 'decompose: api returned %{public}d steps', parsed.length);
-        return;
-      }
+    try {
+      this.steps = this.localDecompose();
+      this.stepSource = 'local-fallback';
+      this.decomposeState = 'done';
+      hilog.info(DOMAIN, TAG, 'decompose: local rule produced %{public}d steps', this.steps.length);
+      await this.saveSteps(this.steps);
+    } catch (error) {
+      this.decomposeState = 'error';
+      this.stepError = '本地拆解失败，请重试';
+      hilog.error(DOMAIN, TAG, 'decompose failed: %{public}s', String(error));
     }
-    // 降级：本地兜底拆解
-    // R30：解析失败时绝不显示原始 JSON，改为兜底提示 + 本地拆解
-    this.steps = this.localDecompose();
-    this.stepSource = 'local-fallback';
-    this.stepError = result.error.length > 0 ? result.error : '本地解析格式异常，请重试';
-    this.decomposeState = 'done';
-    hilog.error(DOMAIN, TAG, 'decompose: parse failed, using local fallback (reason=%{public}s)', this.stepError);
   }
 
   @Builder
@@ -421,7 +430,7 @@ export struct TodoDetail {
       Row({ space: 6 }) {
         Text('本地提炼')
           .fontFamily(Typography.SANS_FAMILY)
-          .fontSize(10)
+          .fontSize(11)
           .fontWeight(Weight.TITLE)
           .fontColor(getThemeAccent())
           .backgroundColor($r('app.color.color_tag_todo_bg'))
@@ -430,7 +439,7 @@ export struct TodoDetail {
         if (this.taskPriority === 1) {
           Text('重要')
             .fontFamily(Typography.SANS_FAMILY)
-            .fontSize(10)
+            .fontSize(11)
             .fontColor($r('app.color.color_tag_important_text'))
             .backgroundColor($r('app.color.color_tag_important_bg'))
             .padding({ left: 8, right: 8, top: 3, bottom: 3 })
@@ -724,25 +733,25 @@ export struct TodoDetail {
   decomposeCard() {
     Column({ space: 12 }) {
       Row() {
-        Text('本地拆解步骤')
+        Text('拆解步骤')
           .fontFamily(Typography.FAMILY)
           .fontSize(FontSize.CARD_TITLE)
           .fontWeight(Weight.TITLE)
           .fontColor($r('app.color.color_text_primary'))
         Blank()
-        if (this.stepSource === 'api') {
-          Text('本地规则')
+        if (this.stepSource === 'local-fallback') {
+          Text('本地规则拆解')
             .fontFamily(Typography.SANS_FAMILY)
-            .fontSize(10)
-            .fontColor($r('app.color.color_success'))
+            .fontSize(11)
+            .fontColor($r('app.color.color_due_soon'))
             .backgroundColor($r('app.color.color_bg_page'))
             .padding({ left: 8, right: 8, top: 3, bottom: 3 })
             .borderRadius(8)
-        } else if (this.stepSource === 'local-fallback') {
-          Text('本地兜底')
+        } else if (this.stepSource === 'persisted') {
+          Text('已保存拆解')
             .fontFamily(Typography.SANS_FAMILY)
-            .fontSize(10)
-            .fontColor($r('app.color.color_due_soon'))
+            .fontSize(11)
+            .fontColor(getThemeAccent())
             .backgroundColor($r('app.color.color_bg_page'))
             .padding({ left: 8, right: 8, top: 3, bottom: 3 })
             .borderRadius(8)
@@ -780,7 +789,7 @@ export struct TodoDetail {
           .borderRadius(14)
           .alignItems(VerticalAlign.Top)
         }, (n: number): string => 'sk' + n.toString())
-        Text('离线解析，瞬间完成…')
+        Text('正在拆解任务，请稍候…')
           .fontFamily(Typography.SANS_FAMILY)
           .fontSize(11)
           .fontColor($r('app.color.color_text_tertiary'))
@@ -791,26 +800,33 @@ export struct TodoDetail {
         }, (step: DecomposeStep): string => step.index.toString() + (step.added ? '_a' : '_n'))
 
         if (this.stepError.length > 0) {
-          // R30：解析失败时的兜底提示（绝不显示原始 JSON）
-          Text('⚠ ' + this.stepError)
-            .fontFamily(Typography.SANS_FAMILY)
-            .fontSize(12)
-            .fontColor($r('app.color.color_due_soon'))
-            .width('100%')
-            .padding(10)
-            .backgroundColor($r('app.color.color_bg_page'))
-            .borderRadius(10)
+          // R30：解析失败时的兜底提示（绝不显示原始 JSON）；2.3.3 改用系统符号
+          Row({ space: 6 }) {
+            SymbolGlyph($r('sys.symbol.exclamationmark_circle'))
+              .fontSize(14)
+              .fontColor([$r('app.color.color_due_soon')])
+            Text(this.stepError)
+              .fontFamily(Typography.SANS_FAMILY)
+              .fontSize(12)
+              .fontColor($r('app.color.color_due_soon'))
+              .layoutWeight(1)
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Top)
+          .padding(10)
+          .backgroundColor($r('app.color.color_bg_page'))
+          .borderRadius(Radius.CARD_COMPACT)
         }
       } else {
-        Text('把待办拆成可执行步骤，每一步都能一键加入待办（本地规则离线解析）')
-          .fontFamily(Typography.FAMILY)
+        Text('把待办按原文拆成 2~4 个可执行步骤，每一步都能一键加入待办（本地规则拆解，离线可用）')
+          .fontFamily(Typography.SANS_FAMILY)
           .fontSize(12)
           .fontColor($r('app.color.color_text_secondary'))
           .width('100%')
           .lineHeight(18)
       }
 
-      Button(this.decomposeState === 'loading' ? '拆解中…' : '本地拆解步骤')
+      Button(this.decomposeState === 'loading' ? '拆解中…' : (this.stepSource === 'persisted' ? '重新拆解步骤' : '拆解任务步骤'))
         .fontSize(14)
         .fontColor(Color.White)
         .backgroundColor(getThemeAccent())

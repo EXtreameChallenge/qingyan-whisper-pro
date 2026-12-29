@@ -9,13 +9,11 @@ const KEY_PRESET: string = 'preset_id';
 /** R21-DS：主题表结构版本。用于一次性迁移，避免老安装继续用旧品牌色。 */
 const KEY_SCHEMA: string = 'schema_ver';
 /**
- * W1：5 → 6。
- *
- * 主题注册表由单一品牌紫放开为六套（Themes.ALL）。本版本只做一次合法性归一：
- * 旧安装里持久化的 preset_id 若不在当前注册表内（含历史 ocean/sunset/forest），
- * 回落到默认主题 hearthly；合法 id 保持不变。迁移只跑一次，之后用户选择照常尊重。
+ * V7 B0：6 → 7。
+ * 一次性把旧紫系 id（hearthly/lavender/grape/mist/clay）及未知值映射为 canonical 8 套 id，
+ * 旧 ocean/sunset/forest 已直接对应 canonical 主题；未知或空 id 回落 violet。
  */
-const SCHEMA_VER: number = 6;
+const SCHEMA_VER: number = 7;
 
 /**
  * R22-FINAL：明暗档变化广播事件号。
@@ -77,10 +75,9 @@ export class ThemeService {
   }
 
   /**
-   * W1 一次性迁移：把旧 preset_id 归一到当前注册表。
-   *
-   * 历史安装可能存着 ocean/sunset/forest 等已下线 id，或空值；
-   * 这里只把「不在 Themes.ALL 内」的 id 回落到默认主题，合法选择不覆盖。
+   * V7 一次性迁移：schema < 7 时把旧 preset_id 按 Themes.byId 映射写回 canonical id。
+   * 例如 hearthly/grape → violet、lavender → indigo、mist → ocean、clay → sunset，
+   * ocean/sunset/forest 等 canonical id 保持自身，未知或空值写为 violet。
    */
   private async migrateIfNeeded(): Promise<void> {
     if (!this.pref) {
@@ -91,26 +88,24 @@ export class ThemeService {
       if (ver >= SCHEMA_VER) {
         return;
       }
-      const cur: string = await this.pref.get(KEY_PRESET, '') as string;
-      const matched: ThemePalette = Themes.byId(cur);
-      if (cur.length === 0 || matched.id !== cur) {
-        await this.pref.put(KEY_PRESET, Themes.DEFAULT_ID);
-      }
+      const raw: string = await this.pref.get(KEY_PRESET, '') as string;
+      const canonical: ThemePalette = Themes.byId(raw);
+      await this.pref.put(KEY_PRESET, canonical.id);
       await this.pref.put(KEY_SCHEMA, SCHEMA_VER);
       await this.pref.flush();
     } catch (error) {
-      // 迁移失败不影响主流程：读取时仍会落到 Themes.DEFAULT_ID
+      // 迁移失败不影响主流程：读取时仍会经 Themes.byId 映射回落
     }
   }
 
-  /** 读取主题 id；未初始化或读失败一律回落默认主题（不抛错） */
+  /** 读取主题 id；始终经 Themes.byId 归一为 canonical 8 套 id，失败回落 violet */
   async getPresetId(): Promise<string> {
     try {
       if (!this.pref) {
         return Themes.DEFAULT_ID;
       }
       const value: string = await this.pref.get(KEY_PRESET, Themes.DEFAULT_ID) as string;
-      return value.length > 0 ? value : Themes.DEFAULT_ID;
+      return Themes.byId(value).id;
     } catch (error) {
       return Themes.DEFAULT_ID;
     }
@@ -120,7 +115,8 @@ export class ThemeService {
     if (!this.pref) {
       return;
     }
-    await this.pref.put(KEY_PRESET, id);
+    const canonicalId: string = Themes.byId(id).id;
+    await this.pref.put(KEY_PRESET, canonicalId);
     await this.pref.flush();
   }
 

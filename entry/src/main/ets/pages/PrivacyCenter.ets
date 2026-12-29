@@ -1,16 +1,17 @@
 import { router, TextModifier } from '@kit.ArkUI';
 import { emitter } from '@kit.BasicServicesKit';
-import { Typography, Weight, Themes, ThemePalette, ThemeTone, FontSize, Radius } from '../constants/DesignTokens';
+import { Typography, Weight, Themes, ThemeTone, Radius } from '../constants/DesignTokens';
 import { ThemeService, COLOR_MODE_EVENT_ID, readIsDarkSync } from '../services/ThemeService';
 
 /**
- * R19-3 隐私与安全中心。
- * 顶部沉浸式画报排版说明三条权利：数据本地存储 / AI 提取脱敏 / 一键清除。
+ * V7 L2 隐私与安全中心：本地优先——业务数据只存本机数据库，不上传云端；
+ * 仅华为账号登录 / 授权 / 撤销需要联网。无广告、无统计 SDK。
  */
 @Entry
 @ComponentV2
 struct PrivacyCenter {
   @Local tone: ThemeTone = Themes.HEARTHLY.light;
+
   private themeService: ThemeService = ThemeService.getInstance();
   private colorSubscribed: boolean = false;
   private colorEventCallback: (data: emitter.EventData) => void = (data: emitter.EventData): void => {
@@ -22,8 +23,6 @@ struct PrivacyCenter {
     if (hostCtx) {
       await this.themeService.init(hostCtx);
     }
-    // R21-DARKMODE：按系统 colorMode 选明暗档（原写死 false 导致深色下浅底浅字）
-    // R22-FINAL：抽成 readIsDarkSync + 订阅明暗档变化，闭合「热切换后 tone 停留旧档」缺口
     await this.refreshColorMode();
     this.subscribeColorMode();
   }
@@ -80,12 +79,12 @@ struct PrivacyCenter {
               .fontColor($r('app.color.color_text_tertiary'))
               .letterSpacing(3)
             Text('你的数据\n只属于你')
-              .fontFamily(Typography.FAMILY)
+              .fontFamily(Typography.EDITORIAL_FAMILY)
               .fontSize(32)
               .fontWeight(Weight.TITLE)
               .fontColor($r('app.color.color_text_primary'))
               .lineHeight(42)
-            Text('情报与通知数据全部保存在本机，卸载即消失；本地规则提炼时不涉及账号与设备信息；你可以随时一键清除。')
+            Text('情报、待办、会话与偏好只保存在本机数据库，业务数据不上传云端；仅华为账号登录与授权需要联网。')
               .fontFamily(Typography.FAMILY)
               .fontSize(13)
               .fontWeight(Weight.LIGHT)
@@ -107,9 +106,27 @@ struct PrivacyCenter {
           })
 
           Column({ space: 14 }) {
-            this.claimCard('数据本地存储', '所有情报、通知与偏好仅写入本机数据库，不上传服务器。')
-            this.claimCard('本地规则提炼', '全部解析在本机完成，不上传任何账号、设备或消息数据。')
-            this.claimCard('一键清除权利', '设置页「清空所有数据」可随时删除全部本地记录，不可恢复。')
+            this.claimCard('本地优先存储', '情报、待办、会话与偏好全部保存在本机数据库，业务数据不上传云端。')
+            this.claimCard('无广告 · 无统计 SDK', '不接入第三方广告与统计 SDK；仅华为账号登录 / 授权 / 撤销需要联网。')
+            this.claimCard('清除与注销权利', '可随时清空本机数据；本地账号注销即删除本机档案，不可恢复。')
+
+            // V7：数据只在本机走一圈（三步流程卡）
+            Column({ space: 10 }) {
+              Text('数据只在本机走一圈')
+                .fontFamily(Typography.SANS_FAMILY)
+                .fontSize(15)
+                .fontWeight(Weight.TITLE)
+                .fontColor($r('app.color.color_text_primary'))
+                .width('100%')
+              this.flowStep('1', '导入', '粘贴、系统分享或语音输入进入本机')
+              this.flowStep('2', '本地规则提炼', 'RuleClassifier 分类并抽取时间、地点、人物')
+              this.flowStep('3', '存本机数据库', '按当前账号隔离保存，随时可一键清除')
+            }
+            .width('100%')
+            .padding(16)
+            .backgroundColor($r('app.color.color_bg_card'))
+            .border({ width: 1, color: $r('app.color.color_card_hairline') })
+            .borderRadius(Radius.CARD)
 
             // REJECT2-D：隐私政策全文直达入口
             Row({ space: 12 }) {
@@ -119,15 +136,14 @@ struct PrivacyCenter {
                 .fontWeight(Weight.TITLE)
                 .fontColor($r('app.color.color_text_primary'))
                 .layoutWeight(1)
-              Text('›')
-                .fontFamily(Typography.FAMILY)
-                .fontSize(18)
-                .fontColor($r('app.color.color_text_tertiary'))
+              SymbolGlyph($r('sys.symbol.chevron_right'))
+                .fontSize(16)
+                .fontColor([$r('app.color.color_text_tertiary')])
             }
             .width('100%')
             .padding(16)
-            .backgroundColor($r('app.color.color_surface_glass'))
-            .backgroundBlurStyle(BlurStyle.Thin, { policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+            .backgroundColor($r('app.color.color_bg_card'))
+            .border({ width: 1, color: $r('app.color.color_card_hairline') })
             .borderRadius(Radius.CARD)
             .onClick(() => {
               router.pushUrl({ url: 'pages/PrivacyPolicyPage' });
@@ -146,7 +162,7 @@ struct PrivacyCenter {
       .fadingEdge(false)
       .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
     }
-    .title({ main: '隐私与安全', sub: '本地存储 · 脱敏 · 一键清除' }, {
+    .title({ main: '隐私与安全', sub: '本地优先 · 一键清除' }, {
       barStyle: BarStyle.STACK,
       mainTitleModifier: this.mainTitleModifier,
       subTitleModifier: this.subTitleModifier
@@ -163,6 +179,42 @@ struct PrivacyCenter {
 
   private mainTitleModifier: TextModifier = new TextModifier();
   private subTitleModifier: TextModifier = new TextModifier();
+
+  @Builder
+  flowStep(no: string, title: string, desc: string) {
+    Row({ space: 10 }) {
+      Stack({ alignContent: Alignment.Center }) {
+        Circle()
+          .width(24)
+          .height(24)
+          .fill(this.tone.accentSoft)
+        Text(no)
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(12)
+          .fontWeight(Weight.TITLE)
+          .fontColor(this.tone.accentText)
+      }
+      .width(24)
+      .height(24)
+
+      Column({ space: 2 }) {
+        Text(title)
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(13)
+          .fontWeight(Weight.TITLE)
+          .fontColor($r('app.color.color_text_primary'))
+        Text(desc)
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(11)
+          .fontColor($r('app.color.color_text_secondary'))
+          .width('100%')
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Top)
+  }
 
   @Builder
   claimCard(title: string, body: string) {
@@ -182,8 +234,8 @@ struct PrivacyCenter {
     }
     .width('100%')
     .padding(16)
-    .backgroundColor($r('app.color.color_surface_glass'))
-    .backgroundBlurStyle(BlurStyle.Thin, { policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+    .backgroundColor($r('app.color.color_bg_card'))
+    .border({ width: 1, color: $r('app.color.color_card_hairline') })
     .borderRadius(Radius.CARD)
   }
 }

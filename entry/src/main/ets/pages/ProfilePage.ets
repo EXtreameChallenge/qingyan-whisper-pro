@@ -1,16 +1,17 @@
 import { router, promptAction, TextModifier   , uiObserver } from '@kit.ArkUI';
 import { bundleManager } from '@kit.AbilityKit';
 import { emitter } from '@kit.BasicServicesKit';
-import { Typography, Weight, Themes, ThemePalette, ThemeTone, FontSize, Radius, Spacing, ShadowToken, MotionToken, Layout } from '../constants/DesignTokens';
+import { Typography, Weight, Themes, ThemePalette, ThemeTone, FontSize, Radius, Spacing, ShadowToken, MotionToken, Layout, TypeScale } from '../constants/DesignTokens';
 import { AgentPreferenceService } from '../services/AgentPreferenceService';
 import { AppLockService } from '../services/AppLockService';
 import { AppPasswordService } from '../services/AppPasswordService';
-import { ThemeService, COLOR_MODE_EVENT_ID, readIsDarkSync } from '../services/ThemeService';
+import { ThemeService, COLOR_MODE_EVENT_ID, readIsDarkSync, notifyColorModeChanged } from '../services/ThemeService';
 import { WindowMetricsService } from '../services/WindowMetricsService';
 import { EmptyState } from '../components/EmptyState';
 import { DataResetService } from '../services/DataResetService';
 import { notifyDataChanged } from '../services/DataRefreshBus';
 import { AccountService, LocalAccount } from '../services/AccountService';
+import { showDangerConfirm } from '../components/DangerDialog';
 
 /**
  * 「我的」页（ProfilePage）—— 个性化配置与关于
@@ -33,8 +34,8 @@ export struct ProfilePage {
   @Consumer('bottomInset') bottomInset: number = 0;
   /** v1.11.2：关于页版本号，动态读取安装包 versionName */
   @Local versionLabel: string = '';
-  @Local paletteId: string = 'hearthly';
-  @Local tone: ThemeTone = Themes.HEARTHLY.light;
+  @Local paletteId: string = 'violet';
+  @Local tone: ThemeTone = Themes.VIOLET.light;
   /** R21-DARKMODE：明暗档位。原实现写死 false（恒浅色档），深色模式下登录卡浅底浅字 */
   @Local isDark: boolean = false;
 
@@ -150,16 +151,62 @@ export struct ProfilePage {
     }
   }
 
+  /** 2.3.4 原生通透风：页面大标题（补齐此前「我的」页顶部无标题的层级缺口） */
+  @Builder
+  pageHeader() {
+    Column({ space: 2 }) {
+      Text('我的')
+        .fontFamily(Typography.SANS_FAMILY)
+        .fontSize(TypeScale.PAGE_TITLE)
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.color_text_primary'))
+      Text('账号、安全与偏好')
+        .fontFamily(Typography.SANS_FAMILY)
+        .fontSize(TypeScale.FOOTNOTE)
+        .fontColor($r('app.color.color_text_tertiary'))
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+    .padding({ left: 4 })
+    .margin({ top: 4, bottom: 2 })
+  }
+
+  /** 2.3.4：分区标题（无衬线 12fp Medium，取消原衬线 14fp 灰色标签） */
+  @Builder
+  sectionTitle(label: string) {
+    Text(label)
+      .fontFamily(Typography.SANS_FAMILY)
+      .fontSize(TypeScale.FOOTNOTE)
+      .fontWeight(FontWeight.Medium)
+      .fontColor($r('app.color.color_text_secondary'))
+      .width('100%')
+      .padding({ left: 4, bottom: 8 })
+      .margin({ top: 20 })
+  }
+
+  /** 2.3.4：品牌页脚 */
+  @Builder
+  brandFooter() {
+    Column({ space: 3 }) {
+      Text('Whisper Pro')
+        .fontFamily(Typography.SANS_FAMILY)
+        .fontSize(TypeScale.FOOTNOTE)
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.color_text_secondary'))
+      Text('本地优先 · 隐私可控')
+        .fontFamily(Typography.SANS_FAMILY)
+        .fontSize(TypeScale.CAPTION)
+        .fontColor($r('app.color.color_text_tertiary'))
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Center)
+    .padding({ top: 10, bottom: 8 })
+  }
+
   @Builder
   secSecurity() {
           // ===== 分组 1：安全与隐私 =====
-          Text('安全与隐私')
-            .fontFamily(Typography.FAMILY)
-            .fontSize(14)
-            .fontColor($r('app.color.color_text_tertiary'))
-            .width('100%')
-            .padding({ left: 4, bottom: 8 })
-            .margin({ top: 24 })
+          this.sectionTitle('安全与隐私')
 
           Column({ space: 0 }) {
             // 应用锁开关
@@ -167,12 +214,12 @@ export struct ProfilePage {
               Column({ space: 2 }) {
                 Text('应用锁')
                   .fontFamily(Typography.SANS_FAMILY)
-                  .fontSize(15)
+                  .fontSize(TypeScale.SUBTITLE)
                   .fontWeight(Weight.TITLE)
                   .fontColor($r('app.color.color_text_primary'))
                 Text('开启后每次启动需指纹/面容或密码验证')
                   .fontFamily(Typography.SANS_FAMILY)
-                  .fontSize(FontSize.MICRO)
+                  .fontSize(TypeScale.FOOTNOTE)
                   .fontColor($r('app.color.color_text_tertiary'))
               }
               .alignItems(HorizontalAlign.Start)
@@ -207,7 +254,7 @@ export struct ProfilePage {
                 })
             }
             .width('100%')
-            .padding(16)
+            .padding({ left: 16, right: 16, top: 14, bottom: 14 })
 
             this.divider()
 
@@ -216,26 +263,25 @@ export struct ProfilePage {
               Column({ space: 2 }) {
                 Text('应用锁密码')
                   .fontFamily(Typography.SANS_FAMILY)
-                  .fontSize(15)
-                  .fontWeight(Weight.BODY)
+                  .fontSize(TypeScale.SUBTITLE)
+                  .fontWeight(Weight.TITLE)
                   .fontColor($r('app.color.color_text_primary'))
                 Text(this.hasAppPassword
                   ? (this.lockService.isBiometricAvailable() ? '已设置 · 指纹失败时可改用密码' : '已设置 · 本机无生物识别，解锁将使用密码')
                   : (this.lockService.isBiometricAvailable() ? '未设置 · 建议设置，避免识别失败后进不去' : '未设置 · 本机无生物识别，强烈建议立即设置'))
                   .fontFamily(Typography.SANS_FAMILY)
-                  .fontSize(FontSize.MICRO)
+                  .fontSize(TypeScale.FOOTNOTE)
                   .fontColor($r('app.color.color_text_tertiary'))
               }
               .alignItems(HorizontalAlign.Start)
               .layoutWeight(1)
 
-              Text('›')
-                .fontFamily(Typography.SANS_FAMILY)
-                .fontSize(18)
-                .fontColor($r('app.color.color_text_tertiary'))
+              SymbolGlyph($r('sys.symbol.chevron_right'))
+                .fontSize(16)
+                .fontColor([$r('app.color.color_text_tertiary')])
             }
             .width('100%')
-            .padding(16)
+            .padding({ left: 16, right: 16, top: 14, bottom: 14 })
             .onClick(() => {
               router.pushUrl({ url: 'pages/AppLockPassword' });
             })
@@ -251,26 +297,25 @@ export struct ProfilePage {
             Row({ space: 12 }) {
               Text('隐私与安全中心')
                 .fontFamily(Typography.SANS_FAMILY)
-                .fontSize(15)
-                .fontWeight(Weight.BODY)
+                .fontSize(TypeScale.SUBTITLE)
+                .fontWeight(Weight.TITLE)
                 .fontColor($r('app.color.color_text_primary'))
                 .layoutWeight(1)
-              Text('›')
-                .fontFamily(Typography.SANS_FAMILY)
-                .fontSize(18)
-                .fontColor($r('app.color.color_text_tertiary'))
+              SymbolGlyph($r('sys.symbol.chevron_right'))
+                .fontSize(16)
+                .fontColor([$r('app.color.color_text_tertiary')])
             }
             .width('100%')
-            .padding(16)
+            .padding({ left: 16, right: 16, top: 14, bottom: 14 })
             .onClick(() => {
               router.pushUrl({ url: 'pages/PrivacyCenter' });
             })
           }
           .width('100%')
-          .backgroundColor($r('app.color.color_surface_glass'))
+          .backgroundColor($r('app.color.color_bg_card'))
           .borderRadius(Radius.CARD)
-          .shadow(ShadowToken.flat.near)
-          .margin({ bottom: 24 })
+          .border({ width: 1, color: $r('app.color.color_card_hairline') })
+          .margin({ bottom: 4 })
 
   }
   /** 2.2.0 本地账号：从 AccountService 读取当前登录摘要 */
@@ -295,31 +340,23 @@ export struct ProfilePage {
 
   @Builder
   secAccount() {
-    // ===== 分组 0：账号（2.2.0 本地账号：登录/注册/改密，纯本机不联网） =====
-    Text('账号')
-      .fontFamily(Typography.FAMILY)
-      .fontSize(14)
-      .fontColor($r('app.color.color_text_tertiary'))
-      .width('100%')
-      .padding({ left: 4, bottom: 8 })
-      .margin({ top: 24 })
-
+    // 2.3.4：页面标题已由 pageHeader() 承担，账号卡直接跟在「我的」标题下方
     Row({ space: 14 }) {
       // 头像圆：已登录显示昵称首字，未登录显示人形符号
       Stack({ alignContent: Alignment.Center }) {
         Circle()
-          .width(46)
-          .height(46)
-          .fill(this.accountLoggedIn ? this.tone.accent : $r('app.color.color_surface_level2'))
+          .width(52)
+          .height(52)
+          .fill(this.accountLoggedIn ? this.tone.accent : $r('app.color.color_input_bg'))
         if (this.accountLoggedIn) {
           Text(this.accountNickname.length > 0 ? this.accountNickname.substring(0, 1) : '我')
             .fontFamily(Typography.SANS_FAMILY)
-            .fontSize(19)
+            .fontSize(21)
             .fontWeight(FontWeight.Medium)
             .fontColor(Color.White)
         } else {
           SymbolGlyph($r('sys.symbol.person'))
-            .fontSize(22)
+            .fontSize(24)
             .fontColor([$r('app.color.color_text_tertiary')])
         }
       }
@@ -327,16 +364,16 @@ export struct ProfilePage {
       Column({ space: 3 }) {
         Text(this.accountLoggedIn ? this.accountNickname : '未登录')
           .fontFamily(Typography.SANS_FAMILY)
-          .fontSize(16)
+          .fontSize(TypeScale.TITLE)
           .fontWeight(Weight.TITLE)
           .fontColor($r('app.color.color_text_primary'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         Text(this.accountLoggedIn
           ? ('@' + this.accountAccountName + ' · 本地账号，数据仅存本机')
-          : '注册 / 登录本地账号，数据仅保存在本机')
+          : '本地账号，数据仅保存在本机')
           .fontFamily(Typography.SANS_FAMILY)
-          .fontSize(FontSize.MICRO)
+          .fontSize(TypeScale.FOOTNOTE)
           .fontColor($r('app.color.color_text_tertiary'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -344,17 +381,16 @@ export struct ProfilePage {
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
 
-      Text('›')
-        .fontFamily(Typography.SANS_FAMILY)
-        .fontSize(18)
-        .fontColor($r('app.color.color_text_tertiary'))
+      SymbolGlyph($r('sys.symbol.chevron_right'))
+        .fontSize(16)
+        .fontColor([$r('app.color.color_text_tertiary')])
     }
     .width('100%')
-    .padding(16)
-    .backgroundColor($r('app.color.color_surface_glass'))
+    .padding(18)
+    .backgroundColor($r('app.color.color_bg_card'))
     .borderRadius(Radius.CARD)
-    .shadow(ShadowToken.flat.near)
-    .margin({ top: 8, bottom: 8 })
+    .border({ width: 1, color: $r('app.color.color_card_hairline') })
+    .margin({ top: 12, bottom: 4 })
     .onClick(() => {
       router.pushUrl({ url: 'pages/AccountPage' });
     })
@@ -367,62 +403,89 @@ export struct ProfilePage {
 
   @Builder
   secPersonalize() {
-          // ===== 分组 2：个性化（主题风格） =====
-          Text('个性化')
-            .fontFamily(Typography.FAMILY)
-            .fontSize(14)
-            .fontColor($r('app.color.color_text_tertiary'))
-            .width('100%')
-            .padding({ left: 4, bottom: 8 })
+    // V7 B0：8 套多彩主题 4×2 主题墙，中文名直接展示
+    this.sectionTitle('个性化')
 
-          Column({ space: 0 }) {
-            ForEach(Themes.ALL, (preset: ThemePalette) => {
-              Row({ space: 10 }) {
-                Circle().width(14).height(14).fill(preset.light.accent)
-                Text(preset.label)
-                  .fontFamily(Typography.SANS_FAMILY)
-                  .fontSize(15)
-                  .fontWeight(Weight.BODY)
-                  .fontColor($r('app.color.color_text_primary'))
-                  .layoutWeight(1)
-                Text(this.paletteId === preset.id ? '✓' : '')
-                  .fontFamily(Typography.SANS_FAMILY)
-                  .fontSize(16)
-                  .fontColor(this.tone.accent)
+    Column({ space: 0 }) {
+      Row() {
+        Text('主题色')
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(TypeScale.SUBTITLE)
+          .fontWeight(Weight.TITLE)
+          .fontColor($r('app.color.color_text_primary'))
+          .layoutWeight(1)
+        Text(this.themeLabelOf(this.paletteId))
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(TypeScale.FOOTNOTE)
+          .fontColor($r('app.color.color_text_secondary'))
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16, top: 14, bottom: 8 })
+
+      Flex({ wrap: FlexWrap.Wrap }) {
+        ForEach(Themes.ALL, (preset: ThemePalette) => {
+          Column({ space: 4 }) {
+            Stack({ alignContent: Alignment.Center }) {
+              Circle()
+                .width(34)
+                .height(34)
+                .fill(Color.Transparent)
+                .stroke(this.paletteId === preset.id ? preset.light.accentText : Color.Transparent)
+                .strokeWidth(2)
+              Circle()
+                .width(24)
+                .height(24)
+                .fill(preset.light.accent)
+              if (this.paletteId === preset.id) {
+                SymbolGlyph($r('sys.symbol.checkmark'))
+                  .fontSize(13)
+                  .fontColor([preset.light.onAction])
               }
-              .width('100%')
-              .padding(16)
-              .onClick(() => {
-                this.setTheme(preset.id);
-              })
-            }, (preset: ThemePalette): string => preset.id)
-
-            // R36：品牌强调色收口说明。
-            // 用户明确要求「全局只允许品牌主色，严禁系统蓝 / 默认绿」，
-            // 故主题预设只保留品牌紫一项；深浅色外观仍在设置页单独切换。
-            Text('2.2.0 起开放 6 套主题随喜好切换；深浅色外观随系统设置自动适配')
+            }
+            .width(40)
+            .height(40)
+            Text(preset.label)
               .fontFamily(Typography.SANS_FAMILY)
-              .fontSize(FontSize.MICRO)
-              .fontColor($r('app.color.color_text_tertiary'))
-              .width('100%')
-              .padding({ left: 16, right: 16, bottom: 14 })
+              .fontSize(12)
+              .fontWeight(this.paletteId === preset.id ? FontWeight.Medium : FontWeight.Normal)
+              .fontColor(this.paletteId === preset.id
+                ? $r('app.color.color_text_primary') : $r('app.color.color_text_secondary'))
+              .maxLines(1)
           }
-          .width('100%')
-          .backgroundColor($r('app.color.color_surface_glass'))
-          .borderRadius(Radius.CARD)
-          .shadow(ShadowToken.flat.near)
-          .margin({ bottom: 24 })
+          .width('25%')
+          .height(68)
+          .justifyContent(FlexAlign.Center)
+          .alignItems(HorizontalAlign.Center)
+          .onClick(() => {
+            this.setTheme(preset.id);
+          })
+        }, (preset: ThemePalette): string => preset.id + '_' + this.paletteId)
+      }
+      .width('100%')
+      .padding({ left: 12, right: 12, top: 2, bottom: 4 })
 
+      Text('8 套多彩主题，浅色 / 深色随系统自动适配')
+        .fontFamily(Typography.SANS_FAMILY)
+        .fontSize(TypeScale.FOOTNOTE)
+        .fontColor($r('app.color.color_text_tertiary'))
+        .width('100%')
+        .padding({ left: 16, right: 16, bottom: 14 })
+    }
+    .width('100%')
+    .backgroundColor($r('app.color.color_bg_card'))
+    .borderRadius(Radius.CARD)
+    .border({ width: 1, color: $r('app.color.color_card_hairline') })
+    .margin({ bottom: 4 })
+  }
+
+  /** 2.3.4：取当前主题显示名（色板右上角） */
+  private themeLabelOf(id: string): string {
+    return Themes.byId(id).label;
   }
   @Builder
   secAbout() {
           // ===== 分组 4：关于 =====
-          Text('关于')
-            .fontFamily(Typography.FAMILY)
-            .fontSize(14)
-            .fontColor($r('app.color.color_text_tertiary'))
-            .width('100%')
-            .padding({ left: 4, bottom: 8 })
+          this.sectionTitle('关于')
 
           Column({ space: 0 }) {
             // 2.2.0 新手引导教程：可随时重看 6 步图文教程
@@ -430,22 +493,22 @@ export struct ProfilePage {
               Column({ space: 2 }) {
                 Text('新手引导教程')
                   .fontFamily(Typography.SANS_FAMILY)
-                  .fontSize(15)
+                  .fontSize(TypeScale.SUBTITLE)
+                  .fontWeight(Weight.TITLE)
                   .fontColor($r('app.color.color_text_primary'))
-                Text('6 步快速上手：导入拆条、本地提炼、待办提醒、小艺语音、隐私')
+                Text('6 步快速上手：导入、提炼、提醒、语音与隐私')
                   .fontFamily(Typography.SANS_FAMILY)
-                  .fontSize(FontSize.MICRO)
+                  .fontSize(TypeScale.FOOTNOTE)
                   .fontColor($r('app.color.color_text_tertiary'))
               }
               .alignItems(HorizontalAlign.Start)
               .layoutWeight(1)
-              Text('›')
-                .fontFamily(Typography.SANS_FAMILY)
-                .fontSize(18)
-                .fontColor($r('app.color.color_text_tertiary'))
+              SymbolGlyph($r('sys.symbol.chevron_right'))
+                .fontSize(16)
+                .fontColor([$r('app.color.color_text_tertiary')])
             }
             .width('100%')
-            .padding(16)
+            .padding({ left: 16, right: 16, top: 14, bottom: 14 })
             .onClick(() => {
               router.pushUrl({ url: 'pages/OnboardingPage', params: { from: 'settings' } });
             })
@@ -455,48 +518,46 @@ export struct ProfilePage {
             Row() {
               Text('版本号')
                 .fontFamily(Typography.SANS_FAMILY)
-                .fontSize(15)
+                .fontSize(TypeScale.SUBTITLE)
+                .fontWeight(Weight.TITLE)
                 .fontColor($r('app.color.color_text_primary'))
                 .layoutWeight(1)
               Text(this.versionLabel)
                 .fontFamily(Typography.SANS_FAMILY)
-                .fontSize(14)
+                .fontSize(TypeScale.BODY)
                 .fontColor($r('app.color.color_text_tertiary'))
             }
             .width('100%')
-            .padding(16)
+            .padding({ left: 16, right: 16, top: 14, bottom: 14 })
+
+            this.divider()
 
             Row() {
               Text('清空所有数据')
                 .fontFamily(Typography.SANS_FAMILY)
-                .fontSize(15)
+                .fontSize(TypeScale.SUBTITLE)
+                .fontWeight(Weight.TITLE)
                 // R21-DARKMODE：写死 #D04040 → color_danger 资源对
                 .fontColor($r('app.color.color_danger'))
                 .layoutWeight(1)
             }
             .width('100%')
-            .padding(16)
+            .padding({ left: 16, right: 16, top: 14, bottom: 14 })
             .onClick(() => {
-              promptAction.showDialog({
-                title: '清空所有数据',
-                message: '此操作不可恢复，确定删除全部本地记录？',
-                buttons: [
-                  // R21-DARKMODE：写死 #666666/#D04040 → 资源对
-                  { text: '取消', color: $r('app.color.color_text_secondary') },
-                  { text: '清空', color: $r('app.color.color_danger') }
-                ]
-              }).then((result) => {
-                if (result.index === 1) {
+              showDangerConfirm(
+                '清空所有数据',
+                '将删除本机保存的账号、情报与通知记录，此操作不可恢复。',
+                '清空',
+                () => {
                   this.doClearAll();
                 }
-              });
+              );
             })
           }
           .width('100%')
-          .backgroundColor($r('app.color.color_surface_glass'))
+          .backgroundColor($r('app.color.color_bg_card'))
           .borderRadius(Radius.CARD)
-          .shadow(ShadowToken.flat.near)
-          .margin({ bottom: 24 })
+          .border({ width: 1, color: $r('app.color.color_card_hairline') })
   }
 
   /** R26 左导航菜单（平板） */
@@ -575,6 +636,7 @@ export struct ProfilePage {
         ListItem() {
           Column({ space: 0 }) {
             Row().width('100%').height(Layout.CONTENT_TOP_GAP)
+            this.pageHeader()
             if (this.menuKey === 'account') {
               this.secAccount()
             } else if (this.menuKey === 'security') {
@@ -584,6 +646,7 @@ export struct ProfilePage {
             } else if (this.menuKey === 'about') {
               this.secAbout()
             }
+            this.brandFooter()
           }
           .width('100%')
           .padding({ left: 20, right: 20 })
@@ -635,10 +698,13 @@ export struct ProfilePage {
             Column({ space: 0 }) {
               Row().width('100%').height(Layout.CONTENT_TOP_GAP)
 
+              // 2.3.4：补上页面大标题「我的」，账号 / 安全 / 个性化 / 关于逐组排列
+              this.pageHeader()
               this.secAccount()
               this.secSecurity()
               this.secPersonalize()
               this.secAbout()
+              this.brandFooter()
             }
             .width('100%')
             .padding({ left: 20, right: 20 })
@@ -667,10 +733,19 @@ export struct ProfilePage {
   }
 
   private async setTheme(id: string): Promise<void> {
-    this.paletteId = id;
-    // R21-DARKMODE：同上，按当前明暗档取 tone
-    this.tone = Themes.tone(Themes.byId(id), this.isDark);
-    await this.themeService.setPresetId(id);
-    promptAction.showToast({ message: '主题已切换' });
+    const palette: ThemePalette = Themes.byId(id);
+    const nextTone: ThemeTone = Themes.tone(palette, this.isDark);
+    this.paletteId = palette.id;
+    this.tone = nextTone;
+    try {
+      await this.themeService.setPresetId(palette.id);
+    } catch (error) {
+      console.error('persist theme preset failed: ' + String(error));
+    }
+    AppStorage.setOrCreate('themeAccent', nextTone.accent);
+    AppStorage.setOrCreate('themeAccentSoft', nextTone.accentSoft);
+    // 沿用既有颜色广播：已订阅页面刷新明暗与 tone；Index 切 Tab 时仍会 reloadTheme()
+    notifyColorModeChanged();
+    promptAction.showToast({ message: '已切换为' + palette.label });
   }
 }

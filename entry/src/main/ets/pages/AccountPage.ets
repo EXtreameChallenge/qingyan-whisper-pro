@@ -1,14 +1,25 @@
 import { router, promptAction } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { LoginWithHuaweiIDButton, loginComponentManager } from '@kit.AccountKit';
-import { Typography, Weight, FontSize, Radius, getThemeAccent } from '../constants/DesignTokens';
+import {
+  Typography,
+  Weight,
+  FontSize,
+  Radius,
+  Spacing,
+  ShadowToken,
+  getThemeAccent,
+  getThemeAccentSoft
+} from '../constants/DesignTokens';
 import { AccountService, AccountResult, LocalAccount, AUTH_SOURCE_HUAWEI } from '../services/AccountService';
+import { AppButton } from '../components/AppButton';
 import {
   HuaweiAccountService,
   HuaweiProfileResult,
   HuaweiOpResult,
   describeHuaweiAuthError
 } from '../services/HuaweiAccountService';
+import { showDangerConfirm } from '../components/DangerDialog';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 
@@ -23,6 +34,9 @@ const TAG = 'AccountPage';
  * - 已登录：档案卡片（显示身份来源）+ 本地账号可修改密码 + 退出登录 + 注销账号（删除本机档案与映射）；
  * - 本地密码凭据由 AccountService 以随机盐 + PBKDF2|SHA256 派生摘要存入 Asset Store；华为账号只保存 UnionID 映射；
  * - 华为账号一键登录（手机号）仅企业开发者可用，个人主体不提供。
+ *
+ * 2.3.3 视觉收口：去掉系统标题栏下方的自定义返回行与重复大标题；内容收束到
+ * 640vp 最大宽度居中；表单、按钮与卡片全部走 DesignTokens / AppButton。
  */
 @Entry
 @ComponentV2
@@ -77,6 +91,10 @@ export struct AccountPage {
     this.refreshFromService();
   }
 
+  onPageShow(): void {
+    this.refreshFromService();
+  }
+
   /** 华为账号登录按钮控制器：默认未同意协议（禁用），回调成功后按 UnionID 映射本地档案 */
   private initHuaweiButton(): void {
     this.loginCtrl.setAgreementStatus(loginComponentManager.AgreementStatus.NOT_ACCEPTED);
@@ -118,6 +136,7 @@ export struct AccountPage {
         promptAction.showToast({ message: result.message });
         this.resetForm();
         this.refreshFromService();
+        this.hwStatus = '';
       } else {
         this.hwStatus = result.message;
       }
@@ -133,8 +152,7 @@ export struct AccountPage {
   private onAgreeChange(value: boolean): void {
     this.agreed = value;
     this.loginCtrl.setAgreementStatus(
-      value ? loginComponentManager.AgreementStatus.ACCEPTED : loginComponentManager.AgreementStatus.NOT_ACCEPTED
-    );
+      value ? loginComponentManager.AgreementStatus.ACCEPTED : loginComponentManager.AgreementStatus.NOT_ACCEPTED);
   }
 
   private refreshFromService(): void {
@@ -236,8 +254,23 @@ export struct AccountPage {
     this.cpOld = '';
     this.cpNew = '';
     this.cpNew2 = '';
+    this.hwStatus = '';
     this.refreshFromService();
     promptAction.showToast({ message: '已退出登录' });
+  }
+
+  private confirmCancelAccount(): void {
+    if (this.busy) {
+      return;
+    }
+    showDangerConfirm(
+      '注销账号',
+      '将删除本机账号档案与华为账号映射（若为华为账号登录同时撤销华为授权），此操作不可恢复。是否继续？',
+      '注销账号',
+      () => {
+        this.onCancelAccount();
+      }
+    );
   }
 
   /**
@@ -254,18 +287,20 @@ export struct AccountPage {
       const result: AccountResult = await this.accountService.cancelAccount();
       if (!result.ok) {
         promptAction.showToast({ message: result.message });
+        this.refreshFromService();
         return;
       }
-      let toast: string = '账号已注销';
+      let toast: string = '本机账号档案已注销删除';
       if (wasHuawei && this.hostContext !== null) {
         const revoke: HuaweiOpResult = await this.hwService.cancelAuthorization(this.hostContext);
-        toast = revoke.ok ? '账号已注销，并已撤销华为账号授权' : '账号已注销（华为账号授权未撤销，可在系统设置中取消）';
+        toast += revoke.ok ? '，并已撤销华为账号授权' : '（华为账号授权未撤销，可在系统设置中取消）';
       }
       this.showCancel = false;
       this.showChangePwd = false;
       this.cpOld = '';
       this.cpNew = '';
       this.cpNew2 = '';
+      this.hwStatus = '';
       this.refreshFromService();
       promptAction.showToast({ message: toast });
     } catch (error) {
@@ -312,7 +347,7 @@ export struct AccountPage {
     Column({ space: 6 }) {
       Text(label)
         .fontFamily(Typography.SANS_FAMILY)
-        .fontSize(13)
+        .fontSize(FontSize.CAPTION)
         .fontColor($r('app.color.color_text_secondary'))
         .width('100%')
       TextInput({ text: value, placeholder: placeholder })
@@ -320,9 +355,13 @@ export struct AccountPage {
         .maxLength(32)
         .height(48)
         .width('100%')
-        .fontSize(16)
-        .backgroundColor($r('app.color.color_surface_glass'))
+        .fontFamily(Typography.SANS_FAMILY)
+        .fontSize(FontSize.BODY)
+        .fontColor($r('app.color.color_text_primary'))
+        .placeholderColor($r('app.color.color_text_tertiary'))
+        .backgroundColor($r('app.color.color_input_bg'))
         .borderRadius(Radius.BUTTON)
+        .padding({ left: 14, right: 14 })
         .caretColor(getThemeAccent())
         .onChange((v: string) => {
           this.updateField(key, v);
@@ -332,397 +371,391 @@ export struct AccountPage {
     .alignItems(HorizontalAlign.Start)
   }
 
-  build() {
-    Navigation() {
-      Scroll() {
-        Column({ space: 0 }) {
-          Row().width('100%').height(68)
+  @Builder
+  modeTab(label: string, active: boolean, mode: string) {
+    Text(label)
+      .fontFamily(Typography.SANS_FAMILY)
+      .fontSize(FontSize.BODY)
+      .fontWeight(active ? Weight.TITLE : Weight.BODY)
+      .fontColor(active ? Color.White : $r('app.color.color_text_secondary'))
+      .textAlign(TextAlign.Center)
+      .layoutWeight(1)
+      .height(40)
+      .backgroundColor(active ? getThemeAccent() : Color.Transparent)
+      .borderRadius(Radius.BUTTON)
+      .onClick(() => {
+        this.switchMode(mode);
+      })
+  }
 
-          // 返回行
-          Row({ space: 8 }) {
-            SymbolGlyph($r('sys.symbol.chevron_left'))
-              .fontSize(20)
-              .fontColor([getThemeAccent()])
-            Text('返回')
-              .fontFamily(Typography.FAMILY)
-              .fontSize(14)
-              .fontColor(getThemeAccent())
-          }
-          .width('100%')
-          .padding({ left: 4, top: 8, bottom: 12 })
-          .onClick(() => {
-            router.back();
+  @Builder
+  buildLoggedOut() {
+    // 华为账号卡片
+    Column({ space: 14 }) {
+      Row({ space: 12 }) {
+        Stack({ alignContent: Alignment.Center }) {
+          Circle()
+            .width(40)
+            .height(40)
+            .fill(getThemeAccentSoft())
+          SymbolGlyph($r('sys.symbol.person_fill'))
+            .fontSize(20)
+            .fontColor([getThemeAccent()])
+        }
+        Column({ space: 2 }) {
+          Text('华为账号登录')
+            .fontFamily(Typography.SANS_FAMILY)
+            .fontSize(FontSize.CARD_TITLE)
+            .fontWeight(Weight.TITLE)
+            .fontColor($r('app.color.color_text_primary'))
+          Text('可选 · 仅用于本机档案映射')
+            .fontFamily(Typography.SANS_FAMILY)
+            .fontSize(FontSize.MICRO)
+            .fontColor($r('app.color.color_text_tertiary'))
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+      }
+      .width('100%')
+
+      LoginWithHuaweiIDButton({
+        params: {
+          style: loginComponentManager.Style.BUTTON_RED,
+          loginType: loginComponentManager.LoginType.ID
+        },
+        controller: this.loginCtrl
+      })
+        .width('100%')
+        .height(48)
+        .enabled(this.agreed && !this.busy)
+
+      Row({ space: 8 }) {
+        Checkbox()
+          .select(this.agreed)
+          .selectedColor(getThemeAccent())
+          .onChange((value: boolean) => {
+            this.onAgreeChange(value);
           })
+        Text('我已阅读并同意华为账号登录协议，并授权本应用获取华为账号标识（UnionID）用于登录识别')
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(FontSize.CAPTION)
+          .fontColor($r('app.color.color_text_secondary'))
+          .lineHeight(18)
+          .layoutWeight(1)
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Top)
 
-          Column({ space: 8 }) {
-            Text('账号')
-              .fontFamily(Typography.FAMILY)
-              .fontSize(30)
+      if (this.hwStatus.length > 0) {
+        Text(this.hwStatus)
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(FontSize.MICRO)
+          .fontColor($r('app.color.color_danger'))
+          .lineHeight(18)
+          .width('100%')
+      }
+
+      Text('华为登录仅用于本机档案映射（保存 UnionID），不建云侧账号体系；仅授权与撤销需要联网。网络不可用或未登录华为账号时，可使用下方本地账号。')
+        .fontFamily(Typography.SANS_FAMILY)
+        .fontSize(FontSize.MICRO)
+        .fontColor($r('app.color.color_text_tertiary'))
+        .lineHeight(18)
+        .width('100%')
+    }
+    .width('100%')
+    .padding(Spacing.CARD_PADDING)
+    .backgroundColor($r('app.color.color_bg_card'))
+    .border({ width: 1, color: $r('app.color.color_card_hairline') })
+    .borderRadius(Radius.CARD)
+    .shadow(ShadowToken.hearthCard)
+    .alignItems(HorizontalAlign.Start)
+
+    // 分隔行
+    Row({ space: 12 }) {
+      Divider().strokeWidth(1).color($r('app.color.color_divider')).layoutWeight(1)
+      Text('或使用本地账号')
+        .fontFamily(Typography.SANS_FAMILY)
+        .fontSize(FontSize.CAPTION)
+        .fontColor($r('app.color.color_text_tertiary'))
+      Divider().strokeWidth(1).color($r('app.color.color_divider')).layoutWeight(1)
+    }
+    .width('100%')
+    .margin({ top: 4 })
+
+    // 本地账号卡片
+    Column({ space: 14 }) {
+      Row() {
+        this.modeTab('登录', this.mode === 'login', 'login')
+        this.modeTab('注册', this.mode === 'register', 'register')
+      }
+      .width('100%')
+      .padding(4)
+      .backgroundColor($r('app.color.color_input_bg'))
+      .borderRadius(Radius.CARD_INNER)
+
+      this.accountField('name', '账号名', '字母 / 数字 / 下划线，3~20 位', this.fName, false)
+
+      if (this.mode === 'register') {
+        this.accountField('nick', '昵称', '1~16 个字符', this.fNick, false)
+      }
+
+      this.accountField('pwd', '密码', '字母 + 数字，6~32 位', this.fPwd, true)
+
+      if (this.mode === 'register') {
+        this.accountField('pwd2', '确认密码', '再次输入密码', this.fPwd2, true)
+      }
+
+      if (this.formStatus.length > 0) {
+        Text(this.formStatus)
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(FontSize.CAPTION)
+          .fontColor($r('app.color.color_danger'))
+          .lineHeight(18)
+          .width('100%')
+      }
+
+      AppButton({
+        label: this.busy ? '处理中…' : (this.mode === 'login' ? '登录' : '注册并登录'),
+        variant: 'primary',
+        btnSize: 'lg',
+        fullWidth: true,
+        busy: this.busy,
+        accentColor: getThemeAccent(),
+        accentSoftColor: getThemeAccentSoft(),
+        onTap: () => {
+          this.onSubmit();
+        }
+      })
+    }
+    .width('100%')
+    .padding(Spacing.CARD_PADDING)
+    .backgroundColor($r('app.color.color_bg_card'))
+    .border({ width: 1, color: $r('app.color.color_card_hairline') })
+    .borderRadius(Radius.CARD)
+    .shadow(ShadowToken.hearthCard)
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  buildLoggedIn() {
+    // 档案卡片
+    Column({ space: 14 }) {
+      Row({ space: 16 }) {
+        Stack({ alignContent: Alignment.Center }) {
+          Circle()
+            .width(56)
+            .height(56)
+            .fill(getThemeAccent())
+          Text(this.nickname.length > 0 ? this.nickname.charAt(0) : '?')
+            .fontFamily(Typography.SANS_FAMILY)
+            .fontSize(22)
+            .fontWeight(Weight.TITLE)
+            .fontColor(Color.White)
+        }
+        .width(56)
+        .height(56)
+
+        Column({ space: 4 }) {
+          Row({ space: 8 }) {
+            Text(this.nickname)
+              .fontFamily(Typography.SANS_FAMILY)
+              .fontSize(FontSize.CARD_TITLE)
               .fontWeight(Weight.TITLE)
               .fontColor($r('app.color.color_text_primary'))
-              .width('100%')
-            Text('支持华为账号登录与本地账号，账号档案保存在本机')
-              .fontFamily(Typography.FAMILY)
-              .fontSize(13)
-              .fontWeight(Weight.LIGHT)
-              .fontColor($r('app.color.color_text_secondary'))
-              .lineHeight(22)
-              .width('100%')
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+            Text(this.authSource === AUTH_SOURCE_HUAWEI ? '华为账号' : '本地账号')
+              .fontFamily(Typography.SANS_FAMILY)
+              .fontSize(FontSize.MICRO)
+              .fontColor(getThemeAccent())
+              .padding({ left: 8, right: 8, top: 2, bottom: 2 })
+              .backgroundColor(getThemeAccentSoft())
+              .borderRadius(Radius.CAPSULE)
           }
-          .width('100%')
-          .padding({ left: 24, right: 24, top: 20, bottom: 24 })
-          .alignItems(HorizontalAlign.Start)
+          .alignItems(VerticalAlign.Center)
 
-          if (!this.loggedIn) {
-            // ===== 未登录：华为账号登录区（主入口） =====
-            Column({ space: 12 }) {
-              Text('华为账号登录')
+          Text(`@${this.accountName}`)
+            .fontFamily(Typography.SANS_FAMILY)
+            .fontSize(FontSize.CAPTION)
+            .fontColor($r('app.color.color_text_secondary'))
+          Text(`注册时间：${this.formatDate(this.createdAt)}`)
+            .fontFamily(Typography.SANS_FAMILY)
+            .fontSize(FontSize.MICRO)
+            .fontColor($r('app.color.color_text_tertiary'))
+          Text(this.authSource === AUTH_SOURCE_HUAWEI ? '华为账号映射登录，仅保存在本机' : '本地账号档案保存在本机')
+            .fontFamily(Typography.SANS_FAMILY)
+            .fontSize(FontSize.MICRO)
+            .fontColor($r('app.color.color_text_tertiary'))
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .padding(Spacing.CARD_PADDING)
+    .backgroundColor($r('app.color.color_bg_card'))
+    .border({ width: 1, color: $r('app.color.color_card_hairline') })
+    .borderRadius(Radius.CARD)
+    .shadow(ShadowToken.hearthCard)
+
+    // 修改密码 / 说明卡片
+    if (this.authSource !== AUTH_SOURCE_HUAWEI) {
+      Column({ space: 14 }) {
+        if (!this.showChangePwd) {
+          Row({ space: 12 }) {
+            Column({ space: 2 }) {
+              Text('修改密码')
                 .fontFamily(Typography.SANS_FAMILY)
-                .fontSize(15)
+                .fontSize(FontSize.CARD_TITLE)
                 .fontWeight(Weight.TITLE)
                 .fontColor($r('app.color.color_text_primary'))
-                .width('100%')
-
-              LoginWithHuaweiIDButton({
-                params: {
-                  style: loginComponentManager.Style.BUTTON_RED,
-                  loginType: loginComponentManager.LoginType.ID
-                },
-                controller: this.loginCtrl
-              })
-                .width('100%')
-                .height(48)
-                .enabled(this.agreed && !this.busy)
-                .opacity(this.agreed ? 1.0 : 0.45)
-
-              Row({ space: 8 }) {
-                Checkbox()
-                  .select(this.agreed)
-                  .selectedColor(getThemeAccent())
-                  .onChange((value: boolean) => {
-                    this.onAgreeChange(value);
-                  })
-                Text('我已阅读并同意上方华为账号登录协议，并授权本应用获取华为账号标识（UnionID）用于登录识别')
-                  .fontFamily(Typography.SANS_FAMILY)
-                  .fontSize(FontSize.CAPTION)
-                  .fontColor($r('app.color.color_text_secondary'))
-                  .lineHeight(18)
-                  .layoutWeight(1)
-              }
-              .width('100%')
-              .alignItems(VerticalAlign.Top)
-
-              if (this.hwStatus.length > 0) {
-                Text(this.hwStatus)
-                  .fontFamily(Typography.SANS_FAMILY)
-                  .fontSize(FontSize.MICRO)
-                  .fontColor($r('app.color.color_danger'))
-                  .lineHeight(18)
-                  .width('100%')
-              }
-
-              Text('仅用于本机登录识别，不建云侧账号、不上传通知内容；网络不可用或未登录华为账号时，可使用下方本地账号。')
+              Text('校验原密码后设置新密码')
                 .fontFamily(Typography.SANS_FAMILY)
                 .fontSize(FontSize.MICRO)
                 .fontColor($r('app.color.color_text_tertiary'))
-                .lineHeight(18)
-                .width('100%')
-
-              Row({ space: 12 }) {
-                Divider().strokeWidth(1).color($r('app.color.color_text_tertiary')).opacity(0.3).layoutWeight(1)
-                Text('或使用本地账号（离线兜底）')
-                  .fontFamily(Typography.SANS_FAMILY)
-                  .fontSize(FontSize.CAPTION)
-                  .fontColor($r('app.color.color_text_tertiary'))
-                Divider().strokeWidth(1).color($r('app.color.color_text_tertiary')).opacity(0.3).layoutWeight(1)
-              }
-              .width('100%')
-              .margin({ top: 8 })
             }
-            .width('100%')
-            .padding({ left: 24, right: 24, bottom: 8 })
             .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+            SymbolGlyph($r('sys.symbol.chevron_right'))
+              .fontSize(16)
+              .fontColor([$r('app.color.color_text_tertiary')])
+          }
+          .width('100%')
+          .onClick(() => {
+            this.showChangePwd = true;
+          })
+        } else {
+          this.accountField('old', '原密码', '请输入当前密码', this.cpOld, true)
+          this.accountField('new', '新密码', '字母 + 数字，6~32 位', this.cpNew, true)
+          this.accountField('new2', '确认新密码', '再次输入新密码', this.cpNew2, true)
 
-            // ===== 未登录：登录 / 注册双 Tab =====
-            Column({ space: 16 }) {
-              Row({ space: 0 }) {
-                Text('登录')
-                  .fontFamily(Typography.SANS_FAMILY)
-                  .fontSize(15)
-                  .fontWeight(this.mode === 'login' ? Weight.TITLE : Weight.BODY)
-                  .fontColor(this.mode === 'login' ? Color.White : $r('app.color.color_text_secondary'))
-                  .layoutWeight(1)
-                  .textAlign(TextAlign.Center)
-                  .height(44)
-                  .borderRadius(Radius.BUTTON)
-                  .backgroundColor(this.mode === 'login' ? getThemeAccent() : $r('app.color.color_surface_glass'))
-                  .onClick(() => {
-                    this.switchMode('login');
-                  })
-                Text('注册')
-                  .fontFamily(Typography.SANS_FAMILY)
-                  .fontSize(15)
-                  .fontWeight(this.mode === 'register' ? Weight.TITLE : Weight.BODY)
-                  .fontColor(this.mode === 'register' ? Color.White : $r('app.color.color_text_secondary'))
-                  .layoutWeight(1)
-                  .textAlign(TextAlign.Center)
-                  .height(44)
-                  .borderRadius(Radius.BUTTON)
-                  .backgroundColor(this.mode === 'register' ? getThemeAccent() : $r('app.color.color_surface_glass'))
-                  .onClick(() => {
-                    this.switchMode('register');
-                  })
-              }
+          if (this.cpStatus.length > 0) {
+            Text(this.cpStatus)
+              .fontFamily(Typography.SANS_FAMILY)
+              .fontSize(FontSize.CAPTION)
+              .fontColor($r('app.color.color_danger'))
+              .lineHeight(18)
               .width('100%')
-
-              this.accountField('name', '账号名', '字母 / 数字 / 下划线，3~20 位', this.fName, false)
-
-              if (this.mode === 'register') {
-                this.accountField('nick', '昵称', '1~16 个字符', this.fNick, false)
-              }
-
-              this.accountField('pwd', '密码', '字母 + 数字，6~32 位', this.fPwd, true)
-
-              if (this.mode === 'register') {
-                this.accountField('pwd2', '确认密码', '再次输入密码', this.fPwd2, true)
-              }
-
-              if (this.formStatus.length > 0) {
-                Text(this.formStatus)
-                  .fontFamily(Typography.SANS_FAMILY)
-                  .fontSize(FontSize.MICRO)
-                  .fontColor($r('app.color.color_danger'))
-                  .lineHeight(18)
-                  .width('100%')
-              }
-
-              Button(this.busy ? '处理中…' : (this.mode === 'login' ? '登录' : '注册并登录'))
-                .width('100%')
-                .height(48)
-                .fontSize(15)
-                .backgroundColor(getThemeAccent())
-                .borderRadius(Radius.BUTTON)
-                .enabled(!this.busy)
-                .onClick(() => {
-                  this.onSubmit();
-                })
-            }
-            .width('100%')
-            .padding({ left: 24, right: 24, bottom: 24 })
-          } else {
-            // ===== 已登录：本地档案卡片 =====
-            Column({ space: 16 }) {
-              Column({ space: 12 }) {
-                Row({ space: 16 }) {
-                  Stack() {
-                    Circle()
-                      .width(56)
-                      .height(56)
-                      .fill(getThemeAccent())
-                    Text(this.nickname.length > 0 ? this.nickname.charAt(0) : '?')
-                      .fontFamily(Typography.SANS_FAMILY)
-                      .fontSize(22)
-                      .fontWeight(Weight.TITLE)
-                      .fontColor(Color.White)
-                  }
-                  .width(56)
-                  .height(56)
-                  Column({ space: 4 }) {
-                    Text(this.nickname)
-                      .fontFamily(Typography.SANS_FAMILY)
-                      .fontSize(17)
-                      .fontWeight(Weight.TITLE)
-                      .fontColor($r('app.color.color_text_primary'))
-                    Text(`账号：${this.accountName}`)
-                      .fontFamily(Typography.SANS_FAMILY)
-                      .fontSize(FontSize.CAPTION)
-                      .fontColor($r('app.color.color_text_secondary'))
-                    Text(`身份来源：${this.authSource === AUTH_SOURCE_HUAWEI ? '华为账号（仅本机映射，不建云账号）' : '本地账号（仅保存在本机）'}`)
-                      .fontFamily(Typography.SANS_FAMILY)
-                      .fontSize(FontSize.CAPTION)
-                      .fontColor($r('app.color.color_text_secondary'))
-                    Text(`注册时间：${this.formatDate(this.createdAt)}`)
-                      .fontFamily(Typography.SANS_FAMILY)
-                      .fontSize(FontSize.CAPTION)
-                      .fontColor($r('app.color.color_text_tertiary'))
-                  }
-                  .alignItems(HorizontalAlign.Start)
-                  .layoutWeight(1)
-                }
-                .width('100%')
-                .padding(16)
-              }
-              .width('100%')
-              .backgroundColor($r('app.color.color_surface_glass'))
-              .borderRadius(Radius.CARD)
-
-              // 修改密码入口 / 展开表单（仅本地账号；华为账号无本地密码）
-              if (this.authSource !== AUTH_SOURCE_HUAWEI) {
-                Column({ space: 12 }) {
-                  if (!this.showChangePwd) {
-                  Row({ space: 12 }) {
-                    Column({ space: 2 }) {
-                      Text('修改密码')
-                        .fontFamily(Typography.SANS_FAMILY)
-                        .fontSize(15)
-                        .fontWeight(Weight.BODY)
-                        .fontColor($r('app.color.color_text_primary'))
-                      Text('校验原密码后设置新密码')
-                        .fontFamily(Typography.SANS_FAMILY)
-                        .fontSize(FontSize.MICRO)
-                        .fontColor($r('app.color.color_text_tertiary'))
-                    }
-                    .alignItems(HorizontalAlign.Start)
-                    .layoutWeight(1)
-                    Text('›')
-                      .fontFamily(Typography.SANS_FAMILY)
-                      .fontSize(18)
-                      .fontColor($r('app.color.color_text_tertiary'))
-                  }
-                  .width('100%')
-                  .padding(16)
-                  .onClick(() => {
-                    this.showChangePwd = true;
-                  })
-                } else {
-                  this.accountField('old', '原密码', '请输入当前密码', this.cpOld, true)
-                  this.accountField('new', '新密码', '字母 + 数字，6~32 位', this.cpNew, true)
-                  this.accountField('new2', '确认新密码', '再次输入新密码', this.cpNew2, true)
-
-                  if (this.cpStatus.length > 0) {
-                    Text(this.cpStatus)
-                      .fontFamily(Typography.SANS_FAMILY)
-                      .fontSize(FontSize.MICRO)
-                      .fontColor($r('app.color.color_danger'))
-                      .lineHeight(18)
-                      .width('100%')
-                  }
-
-                  Button(this.busy ? '处理中…' : '保存新密码')
-                    .width('100%')
-                    .height(46)
-                    .fontSize(14)
-                    .backgroundColor(getThemeAccent())
-                    .borderRadius(Radius.BUTTON)
-                    .enabled(!this.busy)
-                    .onClick(() => {
-                      this.onChangePassword();
-                    })
-
-                  Text('取消修改')
-                    .fontFamily(Typography.SANS_FAMILY)
-                    .fontSize(13)
-                    .fontColor($r('app.color.color_text_secondary'))
-                    .width('100%')
-                    .textAlign(TextAlign.Center)
-                    .padding(8)
-                    .onClick(() => {
-                      this.showChangePwd = false;
-                      this.cpOld = '';
-                      this.cpNew = '';
-                      this.cpNew2 = '';
-                      this.cpStatus = '';
-                    })
-                }
-              }
-              .width('100%')
-              .backgroundColor($r('app.color.color_surface_glass'))
-              .borderRadius(Radius.CARD)
-              .padding(16)
-              } else {
-                Text('华为账号登录，无需本地密码；退出登录不会退出系统华为账号。')
-                  .fontFamily(Typography.SANS_FAMILY)
-                  .fontSize(FontSize.CAPTION)
-                  .fontColor($r('app.color.color_text_tertiary'))
-                  .lineHeight(18)
-                  .width('100%')
-                  .padding(16)
-                  .backgroundColor($r('app.color.color_surface_glass'))
-                  .borderRadius(Radius.CARD)
-              }
-
-              Button('退出登录')
-                .width('100%')
-                .height(46)
-                .fontSize(14)
-                .fontColor($r('app.color.color_danger'))
-                .backgroundColor($r('app.color.color_surface_glass'))
-                .borderRadius(Radius.BUTTON)
-                .onClick(() => {
-                  this.onLogout();
-                })
-
-              // 注销账号（应用侧）：删除本机档案与映射，华为账号同时撤销授权
-              if (!this.showCancel) {
-                Text('注销账号')
-                  .fontFamily(Typography.SANS_FAMILY)
-                  .fontSize(13)
-                  .fontColor($r('app.color.color_text_tertiary'))
-                  .width('100%')
-                  .textAlign(TextAlign.Center)
-                  .padding(8)
-                  .onClick(() => {
-                    this.showCancel = true;
-                  })
-              } else {
-                Column({ space: 10 }) {
-                  Text('确认注销账号？将删除本机账号档案与华为账号映射，数据不可恢复' +
-                    (this.authSource === AUTH_SOURCE_HUAWEI ? '，并撤销本应用的华为账号授权。' : '。'))
-                    .fontFamily(Typography.SANS_FAMILY)
-                    .fontSize(FontSize.CAPTION)
-                    .fontColor($r('app.color.color_danger'))
-                    .lineHeight(20)
-                    .width('100%')
-                  Row({ space: 10 }) {
-                    Button('取消')
-                      .layoutWeight(1)
-                      .height(42)
-                      .fontSize(14)
-                      .fontColor($r('app.color.color_text_secondary'))
-                      .backgroundColor($r('app.color.color_surface_glass'))
-                      .borderRadius(Radius.BUTTON)
-                      .onClick(() => {
-                        this.showCancel = false;
-                      })
-                    Button(this.busy ? '处理中…' : '确认注销')
-                      .layoutWeight(1)
-                      .height(42)
-                      .fontSize(14)
-                      .fontColor(Color.White)
-                      .backgroundColor($r('app.color.color_danger'))
-                      .borderRadius(Radius.BUTTON)
-                      .enabled(!this.busy)
-                      .onClick(() => {
-                        this.onCancelAccount();
-                      })
-                  }
-                  .width('100%')
-                }
-                .width('100%')
-                .padding(16)
-                .backgroundColor($r('app.color.color_surface_glass'))
-                .borderRadius(Radius.CARD)
-              }
-            }
-            .width('100%')
-            .padding({ left: 24, right: 24, bottom: 24 })
           }
 
-          // 隐私说明
-          Text('本地账号凭据仅保存在本机；使用华为账号登录时仅联网获取华为账号标识（UnionID，可选头像昵称）用于本机登录识别，不建云侧账号、不上传您的通知与待办内容。卸载或清除数据后本地档案不可恢复；手势密码等仍可在“我的-应用锁”设置。')
-            .fontFamily(Typography.SANS_FAMILY)
-            .fontSize(FontSize.CAPTION)
-            .fontColor($r('app.color.color_text_tertiary'))
-            .lineHeight(20)
-            .width('100%')
-            .padding({ left: 24, right: 24, bottom: 40 })
+          AppButton({
+            label: this.busy ? '处理中…' : '保存新密码',
+            variant: 'primary',
+            btnSize: 'lg',
+            fullWidth: true,
+            busy: this.busy,
+            accentColor: getThemeAccent(),
+            accentSoftColor: getThemeAccentSoft(),
+            onTap: () => {
+              this.onChangePassword();
+            }
+          })
 
-          Row().width('100%').height(120)
+          AppButton({
+            label: '取消修改',
+            variant: 'text',
+            fullWidth: true,
+            accentColor: getThemeAccent(),
+            accentSoftColor: getThemeAccentSoft(),
+            onTap: () => {
+              this.showChangePwd = false;
+              this.cpOld = '';
+              this.cpNew = '';
+              this.cpNew2 = '';
+              this.cpStatus = '';
+            }
+          })
+        }
+      }
+      .width('100%')
+      .padding(Spacing.CARD_PADDING)
+      .backgroundColor($r('app.color.color_bg_card'))
+      .border({ width: 1, color: $r('app.color.color_card_hairline') })
+      .borderRadius(Radius.CARD)
+      .shadow(ShadowToken.hearthCard)
+      .alignItems(HorizontalAlign.Start)
+    } else {
+      Text('华为账号登录，无需本地密码；退出登录不会退出系统华为账号。')
+        .fontFamily(Typography.SANS_FAMILY)
+        .fontSize(FontSize.CAPTION)
+        .fontColor($r('app.color.color_text_tertiary'))
+        .lineHeight(20)
+        .width('100%')
+        .padding(Spacing.CARD_PADDING)
+        .backgroundColor($r('app.color.color_bg_card'))
+        .border({ width: 1, color: $r('app.color.color_card_hairline') })
+        .borderRadius(Radius.CARD)
+    }
+
+    AppButton({
+      label: '退出登录',
+      variant: 'secondary',
+      btnSize: 'lg',
+      fullWidth: true,
+      accentColor: '#D93F3F',
+      accentSoftColor: getThemeAccentSoft(),
+      onTap: () => {
+        this.onLogout();
+      }
+    })
+
+    AppButton({
+      label: this.busy ? '处理中…' : '注销账号',
+      variant: 'text',
+      fullWidth: true,
+      accentColor: '#6F6779',
+      accentSoftColor: getThemeAccentSoft(),
+      onTap: () => {
+        this.confirmCancelAccount();
+      }
+    })
+  }
+
+  build() {
+    Navigation() {
+      Column() {
+        Scroll() {
+          Column({ space: 16 }) {
+            Text(this.loggedIn
+              ? '本地档案保存在本机；华为账号仅做本机档案映射（UnionID），业务数据不上传云端。'
+              : '支持华为账号登录（仅本机档案映射）与本地账号兜底。')
+              .fontFamily(Typography.SANS_FAMILY)
+              .fontSize(FontSize.CAPTION)
+              .fontColor($r('app.color.color_text_secondary'))
+              .lineHeight(20)
+              .width('100%')
+              .padding({ left: 4 })
+
+            if (!this.loggedIn) {
+              this.buildLoggedOut()
+            } else {
+              this.buildLoggedIn()
+            }
+
+            Text('本地账号凭据仅保存在本机（随机盐 + 摘要派生，不存明文）；华为账号登录只保存 UnionID 映射，不建云侧账号体系，仅授权与撤销需要联网。卸载或清除数据后本地档案不可恢复；应用锁密码仍可在「我的-应用锁密码」设置。')
+              .fontFamily(Typography.SANS_FAMILY)
+              .fontSize(FontSize.MICRO)
+              .fontColor($r('app.color.color_text_tertiary'))
+              .lineHeight(18)
+              .width('100%')
+              .padding({ left: 4, right: 4, top: 4 })
+
+            Row().width('100%').height(100)
+          }
+          .width('100%')
+          .padding({ left: Spacing.PAGE_PADDING, right: Spacing.PAGE_PADDING, top: 8 })
+          .alignItems(HorizontalAlign.Start)
         }
         .width('100%')
+        .height('100%')
+        .constraintSize({ maxWidth: 640 })
+        .align(Alignment.Top)
+        .scrollBar(BarState.Off)
       }
-      .scrollBar(BarState.Off)
-      .align(Alignment.Top)
+      .width('100%')
+      .height('100%')
+      .alignItems(HorizontalAlign.Center)
     }
     .title('账号')
     .titleMode(NavigationTitleMode.Mini)

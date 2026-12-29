@@ -2,7 +2,11 @@ import { Layout, Radius, ShadowToken, Typography, Weight, getThemeAccent } from 
 import { TodoPage } from './TodoPage';
 import { TodoDetail } from './TodoDetail';
 import { HistoryComponent } from './History';
+import { emitter } from '@kit.BasicServicesKit';
 import { CalendarPage } from './CalendarPage';
+
+/** 首页/外部入口请求切换「事项」分段（0=待办，1=历史流水），兼容已驻留后台的 Tab */
+export const ITEMS_SEGMENT_EVENT_ID: number = 79031;
 
 /**
  * R23 产品级 IA 重构：「事项」主 Tab（待办 | 历史流水 分段容器）。
@@ -24,6 +28,37 @@ export struct ItemsPage {
   @Local selectedId: number = -1;
   /** 由 Index 测量后下发；缺省时退回静态测量值（已测量则准确） */
   @Param wide: boolean = false;
+
+  private segmentEventCallback = (data: emitter.EventData): void => {
+    const raw: Object | undefined = AppStorage.get('itemsSegmentTarget');
+    this.applySegmentTarget(raw);
+  };
+
+  private applySegmentTarget(target: Object | undefined): void {
+    if (typeof target === 'number' && (target === 0 || target === 1)) {
+      this.segmentIndex = target;
+      AppStorage.setOrCreate('itemsSegmentTarget', 0);
+    }
+  }
+
+  /** 支持外部（如首页快捷入口）指定初始分段：0=待办，1=历史流水；已驻留时通过事件即时切换 */
+  aboutToAppear(): void {
+    const target: Object | undefined = AppStorage.get('itemsSegmentTarget');
+    this.applySegmentTarget(target);
+    try {
+      emitter.on({ eventId: ITEMS_SEGMENT_EVENT_ID }, this.segmentEventCallback);
+    } catch (error) {
+      console.warn('subscribe segment event failed: ' + String(error));
+    }
+  }
+
+  aboutToDisappear(): void {
+    try {
+      emitter.off(ITEMS_SEGMENT_EVENT_ID, this.segmentEventCallback);
+    } catch (error) {
+      // ignore
+    }
+  }
 
   /** 列表点选回调：仅分栏模式使用 */
   private onSelect = (id: number): void => {

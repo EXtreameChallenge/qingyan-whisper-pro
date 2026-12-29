@@ -108,7 +108,7 @@ function KeywordChipRow(chips: KeywordChip[]) {
       ForEach(chips, (chip: KeywordChip) => {
         Text(chip.label + '·' + chip.value)
           .fontFamily(Typography.SANS_FAMILY)
-          .fontSize(10)
+          .fontSize(12)
           .fontColor(chip.fg)
           .backgroundColor(chip.bg)
           .padding({ left: 8, right: 8, top: 4, bottom: 4 })
@@ -132,6 +132,7 @@ export struct HistoryComponent {
   @Local selectedFilter: string = 'ALL';
   @Local searchText: string = '';
   @Local loadError: boolean = false;
+  @Local isLoading: boolean = true;
   /** R23：嵌入 ItemsPage「历史流水」段时为 true——宿主已做顶部让位与分段头，跳过自身让位行 */
   @Param embedded: boolean = false;
   /** R25：系统底部避让（vp），由 Index @Provider 下发 */
@@ -159,6 +160,7 @@ export struct HistoryComponent {
 
   async loadData(): Promise<void> {
     this.loadError = false;
+    this.isLoading = true;
     try {
       this.allItems = await this.intelligenceDao.getTodaySummary();
       this.rawNotifications = await this.notificationDao.getRecent(100);
@@ -167,6 +169,8 @@ export struct HistoryComponent {
       // ENG-005-R2：区分「无数据」与「查询失败」，避免把故障显示成「暂无情报」
       this.loadError = true;
       console.error('Load history failed: ' + String(error));
+    } finally {
+      this.isLoading = false;
     }
   }
 
@@ -239,11 +243,41 @@ export struct HistoryComponent {
         .margin({ bottom: 16 })
       }
 
-      if (this.loadError) {
+      if (this.isLoading) {
+        ListItem() {
+          Column({ space: 12 }) {
+            ForEach([0, 1, 2], (idx: number) => {
+              Column({ space: 10 }) {
+                Row()
+                  .width('36%')
+                  .height(14)
+                  .borderRadius(7)
+                  .backgroundColor($r('app.color.color_skeleton'))
+                Row()
+                  .width('100%')
+                  .height(16)
+                  .borderRadius(8)
+                  .backgroundColor($r('app.color.color_skeleton'))
+                Row()
+                  .width('68%')
+                  .height(12)
+                  .borderRadius(6)
+                  .backgroundColor($r('app.color.color_skeleton'))
+              }
+              .width('100%')
+              .padding(16)
+              .backgroundColor($r('app.color.color_bg_card'))
+              .borderRadius(Radius.CARD)
+            }, (idx: number): string => 'history_skeleton_' + idx)
+          }
+          .width('100%')
+          .padding({ top: 4, bottom: 8 })
+        }
+      } else if (this.loadError) {
         ListItem() {
           ErrorState({
             title: '数据加载失败',
-            subtitle: '请下拉刷新首页后重试',
+            subtitle: '本地记录读取失败，数据没有丢失，请点击重试',
             actionLabel: '重试',
             onRetry: () => { this.loadData(); }
           })
@@ -252,8 +286,10 @@ export struct HistoryComponent {
         ListItem() {
           EmptyState({
             icon: $r('sys.symbol.doc_text'),
-            title: '暂无历史情报',
-            subtitle: '今天还没有提炼记录。在首页粘贴或分享一条群消息，本地提炼结果会显示在这里'
+            title: this.allItems.length === 0 ? '暂无历史情报' : '没有匹配的记录',
+            subtitle: this.allItems.length === 0
+              ? '今天还没有提炼记录。在首页粘贴或分享一条群消息，本地提炼结果会显示在这里'
+              : '可尝试切换上方筛选标签，或更换搜索关键词'
           })
         }
       } else {
@@ -279,6 +315,16 @@ export struct HistoryComponent {
         }, (item: IntelligenceItem): string =>
           // REJECT2「以此为鉴」：key 并入 priority/isCompleted，置顶/勾选后原地即时刷新星标与完成态
           item.id.toString() + '_' + item.priority.toString() + '_' + item.isCompleted.toString())
+
+        ListItem() {
+          Text('已显示 ' + this.filteredItems.length.toString() + ' / ' + this.allItems.length.toString() + ' 条')
+            .fontFamily(Typography.SANS_FAMILY)
+            .fontSize(12)
+            .fontColor($r('app.color.color_text_tertiary'))
+            .textAlign(TextAlign.Center)
+            .width('100%')
+            .height(32)
+        }
       }
     }
     .width('100%')
@@ -298,7 +344,7 @@ export struct HistoryComponent {
   swipeActions(item: IntelligenceItem) {
     Row({ space: 8 }) {
       Text('置顶')
-        .fontFamily(Typography.FAMILY)
+        .fontFamily(Typography.SANS_FAMILY)
         .fontSize(14)
         .fontColor(Color.White)
         .backgroundColor(getThemeAccent())
@@ -310,7 +356,7 @@ export struct HistoryComponent {
           this.onPin(item);
         })
       Text('删除')
-        .fontFamily(Typography.FAMILY)
+        .fontFamily(Typography.SANS_FAMILY)
         .fontSize(14)
         .fontColor(Color.White)
         .backgroundColor($r('app.color.color_danger'))
@@ -332,7 +378,7 @@ export struct HistoryComponent {
   rawSwipeActions(item: NotificationItem) {
     Row({ space: 0 }) {
       Text('删除')
-        .fontFamily(Typography.FAMILY)
+        .fontFamily(Typography.SANS_FAMILY)
         .fontSize(14)
         .fontColor(Color.White)
         .backgroundColor($r('app.color.color_danger'))
@@ -416,11 +462,13 @@ struct FilterChip {
 
   build() {
     Text(this.label)
-      .fontFamily(Typography.FAMILY)
+      .fontFamily(Typography.SANS_FAMILY)
       .fontSize(13)
       .fontColor(this.selected ? Color.White : $r('app.color.color_text_secondary'))
       .backgroundColor(this.selected ? getThemeAccent() : $r('app.color.color_bg_card'))
-      .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+      .height(40)
+      .padding({ left: 16, right: 16 })
+      .textAlign(TextAlign.Center)
       .borderRadius(Radius.CARD)
       .onClick(() => { this.onChipClick(); })
   }
@@ -452,8 +500,8 @@ struct HistoryCard {
   build() {
     Row({ space: 12 }) {
       Text(this.getCategoryLabel())
-        .fontFamily(Typography.FAMILY)
-        .fontSize(11)
+        .fontFamily(Typography.SANS_FAMILY)
+        .fontSize(12)
         .fontColor(Color.White)
         .backgroundColor(this.getCategoryColor())
         .padding({ left: 8, right: 8, top: 3, bottom: 3 })
@@ -461,7 +509,7 @@ struct HistoryCard {
 
       Column({ space: 4 }) {
         Text(this.item.summary)
-          .fontFamily(Typography.FAMILY)
+          .fontFamily(Typography.SANS_FAMILY)
           .fontSize(14)
           .fontColor($r('app.color.color_text_primary'))
           .maxLines(2)
@@ -473,12 +521,12 @@ struct HistoryCard {
 
         Row({ space: 8 }) {
           Text(this.item.appName)
-            .fontFamily(Typography.FAMILY)
+            .fontFamily(Typography.SANS_FAMILY)
             .fontSize(11)
             .fontColor($r('app.color.color_text_tertiary'))
           Blank()
           Text(DateUtils.formatTime(this.item.timestamp))
-            .fontFamily(Typography.FAMILY)
+            .fontFamily(Typography.SANS_FAMILY)
             .fontSize(11)
             .fontColor($r('app.color.color_text_tertiary'))
         }
@@ -496,8 +544,7 @@ struct HistoryCard {
     }
     .width('100%')
     .padding(Spacing.MD)
-    .backgroundColor($r('app.color.color_surface_glass'))
-    .backgroundBlurStyle(BlurStyle.Thin, { policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+    .backgroundColor($r('app.color.color_bg_card'))
     .borderRadius(Radius.CARD)
     .onClick(() => {
       this.onSelect(this.item);
@@ -514,7 +561,7 @@ struct RawNotificationCard {
       Column({ space: 4 }) {
         if (this.item.title) {
           Text(this.item.title)
-            .fontFamily(Typography.FAMILY)
+            .fontFamily(Typography.SANS_FAMILY)
             .fontSize(13)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.color_text_primary'))
@@ -523,7 +570,7 @@ struct RawNotificationCard {
         }
 
         Text(this.item.content)
-          .fontFamily(Typography.FAMILY)
+          .fontFamily(Typography.SANS_FAMILY)
           .fontSize(13)
           .fontColor($r('app.color.color_text_secondary'))
           .maxLines(2)
@@ -535,12 +582,12 @@ struct RawNotificationCard {
 
         Row({ space: 8 }) {
           Text(this.item.appName)
-            .fontFamily(Typography.FAMILY)
+            .fontFamily(Typography.SANS_FAMILY)
             .fontSize(11)
             .fontColor($r('app.color.color_text_tertiary'))
           Blank()
           Text(DateUtils.formatTime(this.item.timestamp))
-            .fontFamily(Typography.FAMILY)
+            .fontFamily(Typography.SANS_FAMILY)
             .fontSize(11)
             .fontColor($r('app.color.color_text_tertiary'))
         }
@@ -551,8 +598,7 @@ struct RawNotificationCard {
     }
     .width('100%')
     .padding(Spacing.MD)
-    .backgroundColor($r('app.color.color_surface_glass'))
-    .backgroundBlurStyle(BlurStyle.Thin, { policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+    .backgroundColor($r('app.color.color_bg_card'))
         .borderRadius(Radius.CARD)
   }
 }

@@ -303,22 +303,25 @@ export default class EntryAbility extends UIAbility {
   }
 
   /**
-   * R17C-FINAL 模块二：全局衬线体。
-   * 顺序：UIContext.getFont().registerFont() 注册 -> ApplicationContext.setFont() 全局生效。
-   * 不用已废弃的全局 font.registerFont()；任何失败仅降级为系统字体，不阻塞启动。
+   * V7 B0：默认字体改回 HarmonyOS Sans，去掉全局衬线。
+   * 只注册 SourceHanSerifCN 供每屏最多 1 处引语经 Typography.EDITORIAL_FAMILY 显式使用；
+   * 全局默认字体固定为 HarmonyOS Sans，任何失败仅降级为系统字体，不阻塞启动。
    */
   private applyGlobalFont(windowStage: window.WindowStage): void {
     try {
-      const uiContext = windowStage.getMainWindowSync().getUIContext();
+      const uiContext: UIContext = windowStage.getMainWindowSync().getUIContext();
       uiContext.getFont().registerFont({
         familyName: 'SourceHanSerifCN',
         familySrc: $rawfile('SourceHanSerifCN-Regular.otf')
       });
-      this.context.getApplicationContext().setFont('SourceHanSerifCN');
-      hilog.info(DOMAIN, TAG, 'Global serif font applied: SourceHanSerifCN');
+      // 仅注册衬线字体供单处引语显式使用；全局默认字体恢复为 HarmonyOS Sans（V7 B0 规范）
+      this.context.getApplicationContext().setFont('HarmonyOS Sans');
     } catch (error) {
-      hilog.error(DOMAIN, TAG, 'Global serif font unavailable, fallback to system font: %{public}s',
-        String(error));
+      try {
+        this.context.getApplicationContext().setFont('HarmonyOS Sans');
+      } catch (e) {
+      }
+      hilog.warn(DOMAIN, TAG, 'Editorial serif font registration skipped; global font HarmonyOS Sans');
     }
   }
 

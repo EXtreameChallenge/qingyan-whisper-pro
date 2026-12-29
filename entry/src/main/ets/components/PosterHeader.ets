@@ -1,14 +1,12 @@
-import { FontSize, MotionToken, Radius, ShadowToken, Typography, Weight } from '../constants/DesignTokens';
+import { Radius, ShadowToken, Typography, TypeScale, Weight } from '../constants/DesignTokens';
 
 /**
- * R21-STEP3：首页「画报」重构为**单张大卡**（Hearthly 风格）
+ * 首页「画报」大卡（2.3.4 原生通透风重做）
  *
- * 旧实现是 4 张独立卡片（AI 简报 + 环形待办 + 待关注 + 本周活跃度），首屏被切得很碎，
- * 且卡片底色是主题渐变（蓝调），整体偏"工程默认风"。
- * 现在合并为一张卡：**上半部分是统计数字，下半部分是 AI 简报**，
- * 底色改为温润的米白→浅苔绿渐变，颜色只留给数字与状态点，圆角 24、去边框、极浅阴影。
- *
- * 参数接口保持不变（Index 无需改动）。
+ * 结构：问候 + 本地运行标签 → 四项概览（无衬线 22fp Medium 数字）→ 近 7 天活跃柱（有数据才显示）
+ * → 分隔线 → 本地简报正文（无衬线 15fp / 24 行高）。
+ * 视觉：纯白卡片 + 1vp 发丝描边 + 单层轻影；取消渐变底、取消 96/30fp 衬线大数字与呼吸光球动画。
+ * 参数接口：文本/统计/主题色保持原样，调用方仍传 accent/accentSoft/isDark 即可。
  */
 @ComponentV2
 export struct PosterHeader {
@@ -31,34 +29,19 @@ export struct PosterHeader {
   // ——— 主题色 ———
   @Param accent: string = '#6D28A6';
   @Param accentSoft: string = '#F1E8F8';
-  @Param gradientTop: string = '#FFFFFF';
-  @Param gradientMid: string = '#F7F1FB';
-  @Param gradientBottom: string = '#F5F0FA';
-  @Param glow: string = '#6D28A6';
 
   @Param onTodoTap: () => void = () => {};
   /** 深色模式标记：柱状图透明度按明暗分档（R21-DARKMODE） */
   @Param isDark: boolean = false;
 
-  /** 呼吸光球脉冲 */
-  @Local orbPulse: number = 0.6;
-
-  aboutToAppear(): void {
-    // 呼吸光球：缓慢脉冲一次（不循环，避免无限动画耗电）
-    this.getUIContext().animateTo({
-      duration: 1200,
-      curve: MotionToken.bouncy,
-      onFinish: () => {
-        this.getUIContext().animateTo({
-          duration: 1200,
-          curve: MotionToken.bouncy
-        }, () => {
-          this.orbPulse = 0.85;
-        });
+  /** 2.3.4：近 7 天有数据才画活跃柱，全 0 时不摆一排「假进度条」 */
+  private get hasWeekActivity(): boolean {
+    for (let i = 0; i < this.weekActivity.length; i++) {
+      if (this.weekActivity[i] > 0) {
+        return true;
       }
-    }, () => {
-      this.orbPulse = 1.0;
-    });
+    }
+    return false;
   }
 
   /** 完成率 0~100 */
@@ -80,32 +63,37 @@ export struct PosterHeader {
 
   build() {
     Column({ space: 0 }) {
-      // ============ 上半：统计数字 ============
+      // ============ 顶部：问候 + 本地状态 ============
       Row() {
-        Text(this.greeting + ' · ' + this.dateLabel)
+        Text(this.greeting)
           .fontFamily(Typography.SANS_FAMILY)
-          .fontSize(12)
+          .fontSize(TypeScale.HERO)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.color_text_primary'))
+        Text('  ' + this.dateLabel)
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(TypeScale.FOOTNOTE)
           .fontColor($r('app.color.color_text_tertiary'))
         Blank()
-        // 呼吸光球：保留原 R19 的"AI 在场"提示，但压到极小
-        Row({ space: 6 }) {
+        Row({ space: 5 }) {
           Circle()
             .width(6)
             .height(6)
             .fill(this.accent)
-            .opacity(this.orbPulse)
-          Text('本地简报')
+          Text('本地运行')
             .fontFamily(Typography.SANS_FAMILY)
-            .fontSize(11)
-            .fontWeight(Weight.TITLE)
+            .fontSize(TypeScale.CAPTION)
+            .fontWeight(FontWeight.Medium)
             .fontColor(this.accent)
-            .letterSpacing(1.2)
         }
+        .padding({ left: 9, right: 9, top: 4, bottom: 4 })
+        .backgroundColor(this.accentSoft)
+        .borderRadius(Radius.CAPSULE)
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
 
-      // 三项统计：待办 / 完成率 / 待关注
+      // ============ 中部：四项概览（无衬线数字，克制字重） ============
       Row({ space: 0 }) {
         this.statBlock(0)
         this.statDivider()
@@ -116,41 +104,41 @@ export struct PosterHeader {
         this.statBlock(3)
       }
       .width('100%')
-      .margin({ top: 18, bottom: 16 })
+      .margin({ top: 16, bottom: 0 })
 
-      // 7 天活跃度：极细的柱，作为统计区收尾
-      // R21-DARKMODE：深色模式下压低透明度（×0.62，今日柱封顶 0.8），
-      // 避免高亮绿在深底上"深绿浅绿交替"地刺眼（任务书 §修复任务 2）
-      Row({ space: 4 }) {
-        ForEach(this.weekActivity, (value: number, index: number) => {
-          Column()
-            .layoutWeight(1)
-            .height(4 + (value / this.maxActivity) * 20)
-            .borderRadius(3)
-            .backgroundColor(this.accent)
-            .opacity(this.isDark
-              ? (index === this.weekActivity.length - 1 ? 0.8 : (0.22 + (value / this.maxActivity) * 0.4) * 0.62)
-              : (index === this.weekActivity.length - 1 ? 1.0 : 0.22 + (value / this.maxActivity) * 0.4))
-        }, (value: number, index: number): string => index.toString() + '_' + value.toString())
+      // 近 7 天活跃度：仅在确有数据时出现（细柱 14vp，左起对齐，避免整排大色块）
+      if (this.hasWeekActivity) {
+        Row({ space: 8 }) {
+          ForEach(this.weekActivity, (value: number, index: number) => {
+            Column()
+              .width(14)
+              .height(4 + (value / this.maxActivity) * 16)
+              .borderRadius(3)
+              .backgroundColor(this.accent)
+              .opacity(this.isDark
+                ? (index === this.weekActivity.length - 1 ? 0.8 : (0.22 + (value / this.maxActivity) * 0.4) * 0.62)
+                : (index === this.weekActivity.length - 1 ? 1.0 : 0.22 + (value / this.maxActivity) * 0.4))
+          }, (value: number, index: number): string => index.toString() + '_' + value.toString())
+        }
+        .width('100%')
+        .height(24)
+        .alignItems(VerticalAlign.Bottom)
+        .margin({ top: 12 })
       }
-      .width('100%')
-      .height(26)
-      .alignItems(VerticalAlign.Bottom)
 
-      // 分隔线：极淡，只做"统计 / 简报"的语义切分
-      // R21-DARKMODE：#14000000 写死色改资源（深色下应为浅色分隔线）
+      // 分隔线：极淡，只做「统计 / 简报」的语义切分
       Divider()
         .strokeWidth(0.5)
         .color($r('app.color.color_divider'))
-        .margin({ top: 16, bottom: 14 })
+        .margin({ top: 14, bottom: 12 })
 
-      // ============ 下半：AI 简报 ============
+      // ============ 下部：AI 简报（无衬线正文，不再用宋体压大段文字） ============
       Text(this.aiText)
-        .fontFamily(Typography.FAMILY)
-        .fontSize(17)
+        .fontFamily(Typography.SANS_FAMILY)
+        .fontSize(TypeScale.SUBTITLE)
         .fontWeight(Weight.BODY)
         .fontColor($r('app.color.color_text_primary'))
-        .lineHeight(27)
+        .lineHeight(24)
         .width('100%')
         .transition(TransitionEffect.OPACITY.animation({ duration: 500 }))
 
@@ -158,18 +146,17 @@ export struct PosterHeader {
         if (this.dueHint.length > 0) {
           Text(this.dueHint)
             .fontFamily(Typography.SANS_FAMILY)
-            .fontSize(11)
+            .fontSize(TypeScale.CAPTION)
             .fontColor(this.accent)
             .padding({ left: 10, right: 10, top: 4, bottom: 4 })
             .backgroundColor(this.accentSoft)
             .borderRadius(Radius.CAPSULE)
         }
         Blank()
-        Text(this.aiSource === 'llm' ? '本地规则' : '本地生成')
+        Text('本地生成')
           .fontFamily(Typography.SANS_FAMILY)
-          .fontSize(10)
+          .fontSize(TypeScale.MICRO)
           .fontColor($r('app.color.color_text_tertiary'))
-          .letterSpacing(1)
       }
       .width('100%')
       .margin({ top: 12 })
@@ -177,36 +164,30 @@ export struct PosterHeader {
     .width('100%')
     .padding(20)
     .alignItems(HorizontalAlign.Start)
-    // Hearthly：米白 → 极浅苔绿，不再用主题蓝渐变；强调色只留给数字。
-    // R21-DARKMODE：原写死 ['#FFFFFF','#F4F7F0','#EEF3E9'] 导致深色模式下大卡仍是
-    // 浅底，而文字走 $r() 已反转为浅色 → 浅底浅字不可读。改为使用调用方按明暗
-    // 传入的 gradientTop/Mid/Bottom（Themes.tone() 已备好 dark 档深色渐变）。
-    .linearGradient({
-      angle: 165,
-      colors: [[this.gradientTop, 0.0], [this.gradientMid, 0.55], [this.gradientBottom, 1.0]]
-    })
+    // 2.3.4 原生通透风：纯白卡片 + 极浅发丝描边 + 单层轻影（取消渐变与重阴影）
+    .backgroundColor($r('app.color.color_bg_card'))
     .borderRadius(Radius.CARD)
-    .shadow(ShadowToken.hearthCard)
+    .border({ width: 1, color: $r('app.color.color_card_hairline') })
+    .shadow(ShadowToken.hearthInner)
   }
 
-  /** 统计块：大数字（衬线 900）+ 说明 */
+  /** 统计块：无衬线数字（22fp Medium）+ 说明 */
   @Builder
   statBlock(idx: number) {
     Column({ space: 2 }) {
       Text(this.statValue(idx))
-        .fontFamily(Typography.FAMILY)
-        .fontSize(30)
-        .fontWeight(900)
+        .fontFamily(Typography.SANS_FAMILY)
+        .fontSize(TypeScale.HERO)
+        .fontWeight(FontWeight.Medium)
         .fontColor($r('app.color.color_text_primary'))
-        .letterSpacing(-1)
         .maxLines(1)
       Text(this.statLabel(idx))
         .fontFamily(Typography.SANS_FAMILY)
-        .fontSize(11)
+        .fontSize(TypeScale.CAPTION)
         .fontColor($r('app.color.color_text_tertiary'))
     }
     .layoutWeight(1)
-    .alignItems(HorizontalAlign.Center)
+    .alignItems(HorizontalAlign.Start)
     .onClick(() => {
       if (idx === 0) {
         this.onTodoTap();
@@ -249,8 +230,8 @@ export struct PosterHeader {
   statDivider() {
     Column()
       .width(0.5)
-      .height(28)
+      .height(24)
       .backgroundColor($r('app.color.color_divider'))
-      .margin({ top: 6 })
+      .margin({ top: 5, left: 10, right: 12 })
   }
 }

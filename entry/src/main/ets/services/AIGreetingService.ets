@@ -24,6 +24,11 @@ export interface InsightStats {
   morningShare: number;
   afternoonShare: number;
   todoCount: number;
+  /** 以下均为近 30 天窗口内的真实分项计数（由调用方按同窗口计算后传入，保证与 totalLast30 自洽） */
+  importantLast30?: number;
+  mentionMeLast30?: number;
+  todoLast30?: number;
+  groupCount?: number;
 }
 
 /**

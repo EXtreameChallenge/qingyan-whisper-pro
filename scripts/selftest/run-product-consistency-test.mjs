@@ -81,12 +81,14 @@ check('E.readme-no-subscription-listener', !/通过通知订阅监听读取通�
 check('E.readme-no-notification-access-grant', !/首次启动按引导授予\*\*通知使用权\*\*/.test(readme));
 check('E.readme-honest-restriction', /SUBSCRIBE_NOTIFICATION/.test(readme) && /不提供后台自动监听/.test(readme));
 
-// F. 2.3.2 实测修复：本地助理不再承诺大模型；代理提醒 1700002 给出日历/ICS 替代
+// F. V7 本地 RAG 口径校验：文案统一「本地检索 / 本地规则整理」，不称大模型；代理提醒 1700002 给出日历/ICS 替代
 const chat = read('entry/src/main/ets/pages/ChatPage.ets');
 check('F.chat-no-llm-promise', !/再让大模型组织回答/.test(chat) && !/正在调用大模型生成回答/.test(chat),
   'ChatPage 不得再宣称调用大模型');
-check('F.chat-local-only-copy', /当前版本不联网/.test(chat) && /正在本地整理回答/.test(chat),
-  'ChatPage 应明确本地整理且当前版本不联网');
+check('F.chat-local-only-copy',
+  /本地检索/.test(chat) && /本地规则/.test(chat) && /正在本地整理回答/.test(chat)
+    && !/云端 AI 生成/.test(chat) && !/开启云端 AI/.test(chat),
+  'ChatPage 应统一「本地检索 / 本地规则整理」口径，不称大模型或云端 AI');
 const reminder = read('entry/src/main/ets/services/ReminderService.ets');
 check('F.reminder-1700002-fallback', /1700002/.test(reminder) && /加入日历/.test(reminder) && /导出 \.ics/.test(reminder),
   '1700002 必须给出加入日历/导出 .ics 的可执行替代提示');
@@ -94,6 +96,30 @@ check('F.reminder-1700001-copy', /通知未开启，请先允许 Whisper Pro 发
   '1700001 应明确提示开启通知');
 check('F.readme-reminder-quota-note', /1700002/.test(readme) && /代理提醒额度/.test(readme),
   'README 应说明代理提醒额度限制及替代路径');
+
+// G. 2.3.3 前端设计体系收口
+const appButton = read('entry/src/main/ets/components/AppButton.ets');
+check('G.appbutton-horizontal-padding', /\.padding\(\{\s*left:\s*18,\s*right:\s*18\s*\}\)/.test(appButton),
+  'AppButton wrapContent 必须有水平内边距');
+const accountPage = read('entry/src/main/ets/pages/AccountPage.ets');
+check('G.account-single-header', !/Row\(\)\.width\('100%'\)\.height\(68\)/.test(accountPage) && !/fontSize\(30\)/.test(accountPage),
+  'AccountPage 不得再出现自定义 68vp 占位与大号重复标题');
+check('G.account-max-width', /maxWidth:\s*640/.test(accountPage), 'AccountPage 内容应限制最大宽度');
+const lockPwdPage = read('entry/src/main/ets/pages/AppLockPassword.ets');
+check('G.lockpwd-no-duplicate-title', !/Text\('应用锁密码'\)/.test(lockPwdPage) && /maxWidth:\s*560/.test(lockPwdPage),
+  'AppLockPassword 不得重复页内标题且内容应收束');
+const onboarding = read('entry/src/main/ets/pages/OnboardingPage.ets');
+check('G.onboarding-symbolgyph', /SymbolGlyph\(item\.icon\)/.test(onboarding) && !/emoji:/.test(onboarding),
+  'Onboarding 必须使用 SymbolGlyph 而非 Emoji');
+const indexPage = read('entry/src/main/ets/pages/Index.ets');
+check('G.lock-overlay-max-width', /maxWidth:\s*360/.test(indexPage), '应用锁遮罩卡片应限制最大宽度 360vp');
+check('G.index-no-emoji-ui', !/🎤|🧭|☑|☐|📰/.test(indexPage), 'Index 新功能 UI 不得残留 Emoji 图标');
+const todoRemind = read('entry/src/main/ets/components/TodoRemindBar.ets');
+check('G.todo-remind-grid', /layoutWeight\(1\)/.test(todoRemind) && /fullWidth:\s*true/.test(todoRemind),
+  'TodoRemindBar 应使用等宽 2×2 按钮布局');
+const profilePage = read('entry/src/main/ets/pages/ProfilePage.ets');
+check('G.profile-no-glyph-check', !/Text\(this\.paletteId === preset\.id \? '✓' : ''\)/.test(profilePage),
+  '主题选中态应使用 SymbolGlyph 而非 ✓ 文本');
 
 if (failures.length > 0) {
   console.error(`FAIL ${failures.length} 项，PASS ${passed} 项`);

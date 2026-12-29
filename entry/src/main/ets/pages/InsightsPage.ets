@@ -97,6 +97,11 @@ export struct InsightsPage {
   @Local insightText: string = '';
   @Local insightSource: string = 'rule';
 
+  private last30Important: number = 0;
+  private last30Mention: number = 0;
+  private last30Todo: number = 0;
+  private last30GroupCount: number = 0;
+
   private dao: IntelligenceDao = new IntelligenceDao();
   private ai: AIGreetingService = new AIGreetingService();
   private themeService: ThemeService = ThemeService.getInstance();
@@ -186,7 +191,11 @@ export struct InsightsPage {
       eveningShare: this.eveningShare,
       morningShare: this.morningShare,
       afternoonShare: this.afternoonShare,
-      todoCount: this.todoTotal
+      todoCount: this.todoTotal,
+      importantLast30: this.last30Important,
+      mentionMeLast30: this.last30Mention,
+      todoLast30: this.last30Todo,
+      groupCount: this.last30GroupCount
     };
   }
 
@@ -207,6 +216,10 @@ export struct InsightsPage {
     let completed: number = 0;
     let highPriority: number = 0;
     let normalPriority: number = 0;
+    let imp30: number = 0;
+    let mention30: number = 0;
+    let todo30: number = 0;
+    const groupSet: Set<string> = new Set<string>();
     // R21-REV：来源维度改为「群聊 / 私聊 / 系统」（任务书 Step 2 要求）
     // 判定口径（数据模型无 channel 字段，只能按可观测属性推断，口径已写入卡片副标题）：
     //   groupName 非空            → 群聊
@@ -248,6 +261,16 @@ export struct InsightsPage {
       if (idx >= 0 && idx < DAYS) {
         counts[idx] = counts[idx] + 1;
         total = total + 1;
+        if (item.category === IntelligenceCategory.IMPORTANT) {
+          imp30 = imp30 + 1;
+        } else if (item.category === IntelligenceCategory.MENTION_ME) {
+          mention30 = mention30 + 1;
+        } else if (item.category === IntelligenceCategory.TODO) {
+          todo30 = todo30 + 1;
+        }
+        if (hasGroup) {
+          groupSet.add(item.groupName);
+        }
       }
       const hour: number = new Date(ts).getHours();
       if (hour >= 5 && hour < 11) {
@@ -301,6 +324,10 @@ export struct InsightsPage {
     this.completionRate = todo > 0 ? Math.round(completed * 100 / todo) : 0;
     this.streakDays = streak;
     this.totalLast30 = total;
+    this.last30Important = imp30;
+    this.last30Mention = mention30;
+    this.last30Todo = todo30;
+    this.last30GroupCount = groupSet.size;
 
     const denom: number = morning + afternoon + evening;
     this.morningCount = morning;
@@ -469,7 +496,7 @@ export struct InsightsPage {
     if (looksLikeJson(this.insightText)) {
       return '解析异常';
     }
-    return this.insightSource === 'llm' ? '本地规则' : '本地生成';
+    return '本地规则整理';
   }
 
   @Builder
@@ -626,19 +653,20 @@ export struct InsightsPage {
           Row({ space: 6 }) {
             Text(this.cells.length > 0 ? this.cells[0].label : '')
               .fontFamily(Typography.SANS_FAMILY)
-              .fontSize(10)
+              .fontSize(11)
               .fontColor($r('app.color.color_text_tertiary'))
             Blank()
             Text('今天')
               .fontFamily(Typography.SANS_FAMILY)
-              .fontSize(10)
+              .fontSize(11)
               .fontColor($r('app.color.color_text_tertiary'))
           }
           .width('100%')
         }
         .width('100%')
         .padding(16)
-        .backgroundColor($r('app.color.color_surface_glass'))
+        .backgroundColor($r('app.color.color_bg_card'))
+        .border({ width: 1, color: $r('app.color.color_card_hairline') })
         .borderRadius(Radius.CARD)
   }
   @Builder
@@ -717,7 +745,8 @@ export struct InsightsPage {
         }
         .width('100%')
         .padding(16)
-        .backgroundColor($r('app.color.color_surface_glass'))
+        .backgroundColor($r('app.color.color_bg_card'))
+        .border({ width: 1, color: $r('app.color.color_card_hairline') })
         .borderRadius(Radius.CARD)
   }
   @Builder
@@ -768,7 +797,8 @@ export struct InsightsPage {
         }
         .width('100%')
         .padding(16)
-        .backgroundColor($r('app.color.color_surface_glass'))
+        .backgroundColor($r('app.color.color_bg_card'))
+        .border({ width: 1, color: $r('app.color.color_card_hairline') })
         .borderRadius(Radius.CARD)
   }
   @Builder
@@ -809,7 +839,8 @@ export struct InsightsPage {
         }
         .width('100%')
         .padding(16)
-        .backgroundColor($r('app.color.color_surface_glass'))
+        .backgroundColor($r('app.color.color_bg_card'))
+        .border({ width: 1, color: $r('app.color.color_card_hairline') })
         .borderRadius(Radius.CARD)
   }
   @Builder
@@ -818,7 +849,7 @@ export struct InsightsPage {
       ListItem() {
         Column({ space: 8 }) {
           Row() {
-            Text('本地洞察')
+            Text('数据洞察')
               .fontFamily(Typography.FAMILY)
               .fontSize(13)
               .fontWeight(Weight.TITLE)
@@ -826,11 +857,11 @@ export struct InsightsPage {
             Blank()
             Text(this.insightSourceLabel())
               .fontFamily(Typography.FAMILY)
-              .fontSize(9)
+              .fontSize(11)
               .fontWeight(Weight.LIGHT)
               .fontColor(looksLikeJson(this.insightText)
                 ? $r('app.color.color_due_soon')
-                : $r('app.color.color_text_tertiary'))
+                : (this.insightSource === 'api' ? $r('app.color.color_success') : $r('app.color.color_text_tertiary')))
               .letterSpacing(1.2)
           }
           .width('100%')
@@ -847,8 +878,8 @@ export struct InsightsPage {
         }
         .width('calc(100% - 40vp)')
         .padding(16)
-        .backgroundColor($r('app.color.color_surface_glass'))
-        .backgroundBlurStyle(BlurStyle.Thin, { policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+        .backgroundColor($r('app.color.color_bg_card'))
+        .border({ width: 1, color: $r('app.color.color_card_hairline') })
         .borderRadius(Radius.CARD)
         .border({ width: 0.5, color: this.tone.accent })
         .margin({ left: 20, right: 20, top: 10 })
@@ -992,7 +1023,8 @@ export struct InsightsPage {
     .layoutWeight(1)
     .height(96)
     .padding(14)
-    .backgroundColor($r('app.color.color_surface_glass'))
+    .backgroundColor($r('app.color.color_bg_card'))
+    .border({ width: 1, color: $r('app.color.color_card_hairline') })
     .borderRadius(Radius.CARD)
   }
 
@@ -1050,7 +1082,7 @@ export struct InsightsPage {
         .fontColor($r('app.color.color_text_primary'))
       Text(stat.count.toString() + ' 条')
         .fontFamily(Typography.SANS_FAMILY)
-        .fontSize(10)
+        .fontSize(11)
         .fontColor($r('app.color.color_text_tertiary'))
     }
     .alignItems(HorizontalAlign.Start)

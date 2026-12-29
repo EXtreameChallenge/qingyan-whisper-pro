@@ -13,13 +13,13 @@ import { curves } from '@kit.ArkUI';
  */
 export function getThemeAccent(): string {
   const v: Object | undefined = AppStorage.get('themeAccent');
-  return typeof v === 'string' && (v as string).length > 0 ? (v as string) : '#6D28A6';
+  return typeof v === 'string' && (v as string).length > 0 ? (v as string) : '#5A3CD6';
 }
 
 /** R30 全局主题强调色（低饱和底） */
 export function getThemeAccentSoft(): string {
   const v: Object | undefined = AppStorage.get('themeAccentSoft');
-  return typeof v === 'string' && (v as string).length > 0 ? (v as string) : '#F1E8F8';
+  return typeof v === 'string' && (v as string).length > 0 ? (v as string) : '#F3F2FB';
 }
 
 /**
@@ -79,9 +79,9 @@ export class Spacing {
  * 温润系产品的层级做法——大圆角 + 无边框 + 极浅阴影，靠"面块"而不是"描边"分层。
  */
 export class Radius {
-  /** R21-DS：主卡片 28vp（Hearthly 全量设计系统口径，原 24 → 28） */
-  static readonly CARD: number = 28;
-  /** R21-DS：卡片内层小卡 / 输入框 / 内嵌块 20vp */
+  /** 主卡片 24vp（2.3.4 原生通透风：由 28 收到 24，贴齐 HarmonyOS 官方卡片圆角刻度） */
+  static readonly CARD: number = 24;
+  /** 卡片内层小卡 / 输入框 / 内嵌块 20vp */
   static readonly CARD_INNER: number = 20;
   static readonly PANEL: number = 18;
   static readonly BUTTON: number = 12;
@@ -104,6 +104,30 @@ export class FontSize {
   static readonly BODY: number = 14;
   static readonly CAPTION: number = 12;
   static readonly MICRO: number = 11;
+}
+
+/**
+ * 2.3.4 原生通透设计体系（方向 A）字阶：单一无衬线（HarmonyOS Sans）+ 8 档字号。
+ * 首页、「我的」等重做页面一律从这里取值，禁止再写 11.5 / 13.5 / 23 之类散值。
+ * 展示型衬线（SourceHanSerifCN）只保留给品牌/画报类旧组件，不再用于数字与正文。
+ */
+export class TypeScale {
+  /** 页面主标题：首页问候、我的页标题 */
+  static readonly PAGE_TITLE: number = 26;
+  /** 首页问候 / 大数字 */
+  static readonly HERO: number = 22;
+  /** 卡片主标题 / 账号昵称 */
+  static readonly TITLE: number = 17;
+  /** 分组主文案 / 输入框 / 主按钮 */
+  static readonly SUBTITLE: number = 15;
+  /** 正文 */
+  static readonly BODY: number = 14;
+  /** 列表副文案 / 元信息 */
+  static readonly FOOTNOTE: number = 12;
+  /** 说明 / 标签 */
+  static readonly CAPTION: number = 11;
+  /** 极小标注（时间戳 / 来源） */
+  static readonly MICRO: number = 10;
 }
 
 /**
@@ -198,24 +222,16 @@ export class Layout {
   static readonly SPLIT_CONTENT_PADDING: number = 20;
 }
 
-/** 排印系统（R17C-FINAL 模块二）：全局衬线体 + 中英文混排呼吸感 */
+/** V7 排印系统：全局默认 HarmonyOS Sans；衬线仅保留给显式引语。 */
 export class Typography {
-  /** 运行时注册别名，真实字体文件见 resources/rawfile/ 与 OFL-LICENSE.txt */
-  static readonly FAMILY: string = 'SourceHanSerifCN';
-  /**
-   * R19-ULTIMATE 双字族系统（Claude 排印学）：
-   *   衬线（FAMILY）= 情感/展示：问候、大数字、AI 文案 —— 字重锁 400
-   *   无衬线（SANS_FAMILY）= 功能/操作：按钮、标签、微信息 —— 字重 400/500
-   * NUMERAL_FAMILY 保留为兼容别名，但大数字已改回衬线 400。
-   */
+  /** 全局默认字体（V7 B0 收口为 HarmonyOS Sans） */
+  static readonly FAMILY: string = 'HarmonyOS Sans';
+  /** 功能正文、按钮与标签字体 */
   static readonly SANS_FAMILY: string = 'HarmonyOS Sans';
-  /**
-   * R21-STEP3：归位为衬线。
-   * 历史遗留：注释已声明「大数字已改回衬线 400」，但常量值仍是 HarmonyOS Sans，
-   * 导致洞察页 hero 大数字（视觉焦点）与首页大卡不同调 —— 出现两种数字性格。
-   * 此处改回衬线，5 处引用（InsightsPage ×4 / InsightDetail ×1）随之统一。
-   */
-  static readonly NUMERAL_FAMILY: string = 'SourceHanSerifCN';
+  /** 数字字体（统一无衬线，保证 tabular 观感一致） */
+  static readonly NUMERAL_FAMILY: string = 'HarmonyOS Sans';
+  /** 编辑引语专用衬线：仅供每屏最多 1 处引语显式引用，运行时已注册别名见 resources/rawfile */
+  static readonly EDITORIAL_FAMILY: string = 'SourceHanSerifCN';
   static readonly HALF_LEADING: boolean = true;
   /** 大标题：微小负字距，收紧视觉 */
   static readonly TITLE_TRACKING: number = -0.4;
@@ -235,10 +251,18 @@ export class Typography {
  * 每套主题给出浅色/深色两档：深色模式不能沿用浅色渐变的亮底，否则画报会变成一块发光白板。
  */
 export interface ThemeTone {
-  /** 强调色：画报主数字、按钮、选中态、图表主色 */
+  /** 强调色：画报主数字、装饰大图形、深色档亮按钮 */
   accent: string;
+  /** 深一档强调色：浅色按钮底色或深色主题定义色 */
+  accentDeep: string;
   /** 强调色的低饱和底（未选中标签、微光底） */
   accentSoft: string;
+  /** 实心主按钮 / 用户气泡背景（浅色已保证白字对比度 ≥ 4.5） */
+  actionBg: string;
+  /** 实心主按钮前景字色（浅色白字，深色深墨字 #0C0D13） */
+  onAction: string;
+  /** 浅底上的强调文字 / 小图标色（浅色 accentDeep，深色亮 accent） */
+  accentText: string;
   gradientTop: string;
   gradientMid: string;
   /** 必须等于页面底色，画报下沿才不会出现色差接缝 */
@@ -249,109 +273,196 @@ export interface ThemeTone {
 
 export interface ThemePalette {
   id: string;
+  /** 中文主题名（与 label 一致，供主题墙直接读取 name） */
+  name: string;
   label: string;
   light: ThemeTone;
   dark: ThemeTone;
 }
 
+/** Themes.list() 返回项，供主题选择器渲染 */
+export interface ThemeOption {
+  id: string;
+  name: string;
+}
+
 export class Themes {
-  /** T1 品牌紫（默认）。深色档 accent 提亮到 #C99BE8，保证深底可读且不刺眼。 */
-  static readonly HEARTHLY: ThemePalette = {
-    id: 'hearthly',
-    label: '品牌紫',
+  /** 1. 鸢尾紫（默认，品牌紫） */
+  static readonly VIOLET: ThemePalette = {
+    id: 'violet', name: '鸢尾紫', label: '鸢尾紫',
     light: {
-      accent: '#6D28A6', accentSoft: '#F1E8F8',
-      gradientTop: '#FFFFFF', gradientMid: '#F7F1FB', gradientBottom: '#F5F0FA', glow: '#6D28A6'
+      accent: '#5A3CD6', accentDeep: '#35208F', accentSoft: '#F3F2FB',
+      actionBg: '#5A3CD6', onAction: '#FFFFFF', accentText: '#35208F',
+      gradientTop: '#FBFAFE', gradientMid: '#F5F3FC', gradientBottom: '#F3F2FB', glow: '#5A3CD6'
     },
     dark: {
-      accent: '#C99BE8', accentSoft: '#2A1F36',
-      gradientTop: '#1B1428', gradientMid: '#171122', gradientBottom: '#120D1B', glow: '#C99BE8'
+      accent: '#9A80FF', accentDeep: '#35208F', accentSoft: '#261F42',
+      actionBg: '#9A80FF', onAction: '#0C0D13', accentText: '#B5A3FF',
+      gradientTop: '#1B162D', gradientMid: '#161227', gradientBottom: '#120F20', glow: '#9A80FF'
     }
   };
 
-  /** T2 薰衣草紫 */
-  static readonly LAVENDER: ThemePalette = {
-    id: 'lavender',
-    label: '薰衣草紫',
+  /** 2. 海盐蓝 */
+  static readonly OCEAN: ThemePalette = {
+    id: 'ocean', name: '海盐蓝', label: '海盐蓝',
     light: {
-      accent: '#7C5CC4', accentSoft: '#EFEAF9',
-      gradientTop: '#FFFFFF', gradientMid: '#F5F2FC', gradientBottom: '#F1EDFA', glow: '#7C5CC4'
+      accent: '#1767E8', accentDeep: '#0B3E9E', accentSoft: '#F1F5FC',
+      actionBg: '#1767E8', onAction: '#FFFFFF', accentText: '#0B3E9E',
+      gradientTop: '#FBFDFF', gradientMid: '#F4F7FD', gradientBottom: '#F1F5FC', glow: '#1767E8'
     },
     dark: {
-      accent: '#BFA3EE', accentSoft: '#262038',
-      gradientTop: '#16131F', gradientMid: '#13101A', gradientBottom: '#0F0D15', glow: '#BFA3EE'
+      accent: '#66A6FF', accentDeep: '#0B3E9E', accentSoft: '#1A2B45',
+      actionBg: '#66A6FF', onAction: '#0C0D13', accentText: '#8CC0FF',
+      gradientTop: '#121D2E', gradientMid: '#101827', gradientBottom: '#0D1420', glow: '#66A6FF'
     }
   };
 
-  /** T3 葡萄深紫 */
-  static readonly GRAPE: ThemePalette = {
-    id: 'grape',
-    label: '葡萄深紫',
+  /** 3. 薄荷青（浅色主按钮用 accentDeep 保证白字 7.85:1） */
+  static readonly MINT: ThemePalette = {
+    id: 'mint', name: '薄荷青', label: '薄荷青',
     light: {
-      accent: '#5B3A8E', accentSoft: '#ECE6F6',
-      gradientTop: '#FFFFFF', gradientMid: '#F3EFFA', gradientBottom: '#F0EBF7', glow: '#5B3A8E'
+      accent: '#0C9188', accentDeep: '#065C57', accentSoft: '#EDF7F5',
+      actionBg: '#065C57', onAction: '#FFFFFF', accentText: '#065C57',
+      gradientTop: '#FAFEFE', gradientMid: '#F0F9F7', gradientBottom: '#EDF7F5', glow: '#0C9188'
     },
     dark: {
-      accent: '#B08CDD', accentSoft: '#241D33',
-      gradientTop: '#15121C', gradientMid: '#120F18', gradientBottom: '#0E0C13', glow: '#B08CDD'
+      accent: '#56D4C8', accentDeep: '#065C57', accentSoft: '#143635',
+      actionBg: '#56D4C8', onAction: '#0C0D13', accentText: '#6FE0D4',
+      gradientTop: '#112422', gradientMid: '#0F1E1D', gradientBottom: '#0C1817', glow: '#56D4C8'
     }
   };
 
-  /** T4 樱粉紫 */
+  /** 4. 落日橙（浅色主按钮用 accentDeep 保证白字 7.32:1） */
+  static readonly SUNSET: ThemePalette = {
+    id: 'sunset', name: '落日橙', label: '落日橙',
+    light: {
+      accent: '#DD5A22', accentDeep: '#98360F', accentSoft: '#FCF3ED',
+      actionBg: '#98360F', onAction: '#FFFFFF', accentText: '#98360F',
+      gradientTop: '#FFFCFA', gradientMid: '#FDF5EF', gradientBottom: '#FCF3ED', glow: '#DD5A22'
+    },
+    dark: {
+      accent: '#FFA46C', accentDeep: '#98360F', accentSoft: '#3D261B',
+      actionBg: '#FFA46C', onAction: '#0C0D13', accentText: '#FFB68A',
+      gradientTop: '#261B15', gradientMid: '#1E1612', gradientBottom: '#17120F', glow: '#FFA46C'
+    }
+  };
+
+  /** 5. 樱粉 */
   static readonly SAKURA: ThemePalette = {
-    id: 'sakura',
-    label: '樱粉紫',
+    id: 'sakura', name: '樱粉', label: '樱粉',
     light: {
-      accent: '#A8559F', accentSoft: '#F6EAF4',
-      gradientTop: '#FFFFFF', gradientMid: '#FBF3F9', gradientBottom: '#F8EFF6', glow: '#A8559F'
+      accent: '#C93A82', accentDeep: '#871C52', accentSoft: '#FBF1F6',
+      actionBg: '#C93A82', onAction: '#FFFFFF', accentText: '#871C52',
+      gradientTop: '#FFFBFD', gradientMid: '#FDF4F8', gradientBottom: '#FBF1F6', glow: '#C93A82'
     },
     dark: {
-      accent: '#E2A6D8', accentSoft: '#33222F',
-      gradientTop: '#1D131A', gradientMid: '#181016', gradientBottom: '#130D11', glow: '#E2A6D8'
+      accent: '#F584B9', accentDeep: '#871C52', accentSoft: '#3E2232',
+      actionBg: '#F584B9', onAction: '#0C0D13', accentText: '#FFA0CB',
+      gradientTop: '#281722', gradientMid: '#20131C', gradientBottom: '#190F17', glow: '#F584B9'
     }
   };
 
-  /** T5 雾蓝紫（长春花蓝） */
-  static readonly MIST: ThemePalette = {
-    id: 'mist',
-    label: '雾蓝紫',
+  /** 6. 森野绿 */
+  static readonly FOREST: ThemePalette = {
+    id: 'forest', name: '森野绿', label: '森野绿',
     light: {
-      accent: '#5B6FB0', accentSoft: '#EAEFF8',
-      gradientTop: '#FFFFFF', gradientMid: '#F3F6FC', gradientBottom: '#EFF3FA', glow: '#5B6FB0'
+      accent: '#218153', accentDeep: '#114E2E', accentSoft: '#EFF7F2',
+      actionBg: '#218153', onAction: '#FFFFFF', accentText: '#114E2E',
+      gradientTop: '#FBFDFC', gradientMid: '#F2F9F4', gradientBottom: '#EFF7F2', glow: '#218153'
     },
     dark: {
-      accent: '#9DB4EA', accentSoft: '#1E2436',
-      gradientTop: '#12141C', gradientMid: '#101218', gradientBottom: '#0D0F13', glow: '#9DB4EA'
+      accent: '#65C08D', accentDeep: '#114E2E', accentSoft: '#1B3B2A',
+      actionBg: '#65C08D', onAction: '#0C0D13', accentText: '#83D3A5',
+      gradientTop: '#13241B', gradientMid: '#101D16', gradientBottom: '#0C1712', glow: '#65C08D'
     }
   };
 
-  /** T6 赤陶暖紫（Mauve Clay） */
-  static readonly CLAY: ThemePalette = {
-    id: 'clay',
-    label: '赤陶暖紫',
+  /** 7. 莓果红 */
+  static readonly BERRY: ThemePalette = {
+    id: 'berry', name: '莓果红', label: '莓果红',
     light: {
-      accent: '#9A5A72', accentSoft: '#F5ECEF',
-      gradientTop: '#FFFFFF', gradientMid: '#FAF3F5', gradientBottom: '#F7EFF1', glow: '#9A5A72'
+      accent: '#BE2F48', accentDeep: '#7F1A2C', accentSoft: '#FBF1F2',
+      actionBg: '#BE2F48', onAction: '#FFFFFF', accentText: '#7F1A2C',
+      gradientTop: '#FFFBFB', gradientMid: '#FDF3F4', gradientBottom: '#FBF1F2', glow: '#BE2F48'
     },
     dark: {
-      accent: '#D9A0B6', accentSoft: '#2E2026',
-      gradientTop: '#191215', gradientMid: '#150F11', gradientBottom: '#110C0E', glow: '#D9A0B6'
+      accent: '#F0768A', accentDeep: '#7F1A2C', accentSoft: '#3F2027',
+      actionBg: '#F0768A', onAction: '#0C0D13', accentText: '#FF93A5',
+      gradientTop: '#28161B', gradientMid: '#201217', gradientBottom: '#180E12', glow: '#F0768A'
     }
   };
 
+  /** 8. 星夜靛 */
+  static readonly INDIGO: ThemePalette = {
+    id: 'indigo', name: '星夜靛', label: '星夜靛',
+    light: {
+      accent: '#3F4FDB', accentDeep: '#242D95', accentSoft: '#F1F2FC',
+      actionBg: '#3F4FDB', onAction: '#FFFFFF', accentText: '#242D95',
+      gradientTop: '#FBFBFE', gradientMid: '#F3F4FD', gradientBottom: '#F1F2FC', glow: '#3F4FDB'
+    },
+    dark: {
+      accent: '#8C97FF', accentDeep: '#242D95', accentSoft: '#24284A',
+      actionBg: '#8C97FF', onAction: '#0C0D13', accentText: '#A8B0FF',
+      gradientTop: '#171A2F', gradientMid: '#131629', gradientBottom: '#0F1222', glow: '#8C97FF'
+    }
+  };
+
+  /**
+   * 旧静态键兼容别名：直接指向新 8 套调色板对象（id 亦为 canonical id），
+   * 保证并行页面中的 Themes.HEARTHLY 等引用继续编译且不再写入旧 id。
+   */
+  static readonly HEARTHLY: ThemePalette = Themes.VIOLET;
+  static readonly LAVENDER: ThemePalette = Themes.INDIGO;
+  static readonly GRAPE: ThemePalette = Themes.VIOLET;
+  static readonly MIST: ThemePalette = Themes.OCEAN;
+  static readonly CLAY: ThemePalette = Themes.SUNSET;
+
+  /** canonical 8 套（不含旧别名，顺序与 V7 规范一致） */
   static readonly ALL: ThemePalette[] = [
-    Themes.HEARTHLY, Themes.LAVENDER, Themes.GRAPE, Themes.SAKURA, Themes.MIST, Themes.CLAY
+    Themes.VIOLET, Themes.OCEAN, Themes.MINT, Themes.SUNSET,
+    Themes.SAKURA, Themes.FOREST, Themes.BERRY, Themes.INDIGO
   ];
-  static readonly DEFAULT_ID: string = 'hearthly';
+  static readonly DEFAULT_ID: string = 'violet';
 
-  /** 按 id 取主题；未知 id 一律回落默认（不抛错，避免脏配置让首页白屏） */
+  /**
+   * 按 id 取主题，内建旧 ID 映射：
+   * hearthly/grape → violet；lavender → indigo；mist → ocean；clay → sunset；sakura → sakura。
+   * 未知或空 id 一律回落 violet。
+   */
   static byId(id: string): ThemePalette {
+    let key: string = typeof id === 'string' ? id.trim() : '';
+    switch (key) {
+      case 'hearthly':
+      case 'grape':
+        key = 'violet';
+        break;
+      case 'lavender':
+        key = 'indigo';
+        break;
+      case 'mist':
+        key = 'ocean';
+        break;
+      case 'clay':
+        key = 'sunset';
+        break;
+      default:
+        break;
+    }
     for (let i = 0; i < Themes.ALL.length; i++) {
-      if (Themes.ALL[i].id === id) {
+      if (Themes.ALL[i].id === key) {
         return Themes.ALL[i];
       }
     }
-    return Themes.HEARTHLY;
+    return Themes.VIOLET;
+  }
+
+  /** 主题墙便捷列表：固定返回 8 个 { id, name } */
+  static list(): ThemeOption[] {
+    const out: ThemeOption[] = [];
+    for (let i = 0; i < Themes.ALL.length; i++) {
+      out.push({ id: Themes.ALL[i].id, name: Themes.ALL[i].label });
+    }
+    return out;
   }
 
   /** 取当前明暗对应的色档 */

@@ -17,7 +17,6 @@ import { NotificationListenerService } from '../services/NotificationListenerSer
 import { DataResetService } from '../services/DataResetService';
 import { ErrorState } from '../components/ErrorState';
 import { Spacing, Radius, FontSize, Layout, Typography, MotionToken, ShadowToken, Weight, Themes, ThemePalette, ThemeTone } from '../constants/DesignTokens';
-import { AppText } from '../components/AppText';
 import { PosterHeader } from '../components/PosterHeader';
 import { ThemeService, COLOR_MODE_EVENT_ID, readIsDarkSync } from '../services/ThemeService';
 import { AIGreetingService, GreetingStats, AiTextResult } from '../services/AIGreetingService';
@@ -29,6 +28,8 @@ import { AppPasswordService } from '../services/AppPasswordService';
 import { ClipboardService, ClipProbeResult } from '../services/ClipboardService';
 import { WindowMetricsService, WindowMetrics } from '../services/WindowMetricsService';
 import { EmptyState } from '../components/EmptyState';
+import { AppButton } from '../components/AppButton';
+import { showDangerConfirm } from '../components/DangerDialog';
 import { WideNavigationRail } from '../components/WideNavigationRail';
 import { TodoDetail } from './TodoDetail';
 import { splitMessages, SplitMessage } from '../utils/MessageSplitter';
@@ -842,23 +843,15 @@ struct Index {
     if (this.isClearing) {
       return;
     }
-    this.getUIContext().showAlertDialog({
-      title: '清空所有数据',
-      message: '将删除所有本地情报和通知数据，此操作不可恢复。',
-      primaryButton: {
-        value: '取消',
-        action: () => {
-          // 取消：不执行任何删除操作
-        }
-      },
-      secondaryButton: {
-        value: '确定删除',
-        fontColor: $r('app.color.color_danger'),
-        action: () => {
-          this.doClearAll();
-        }
+    // V7 B3：统一危险操作确认弹窗（居中、取消在左、危险在右）
+    showDangerConfirm(
+      '清空所有数据',
+      '将删除本机保存的全部情报、待办与通知记录，此操作不可恢复。是否继续？',
+      '清空',
+      () => {
+        this.doClearAll();
       }
-    });
+    );
   }
 
   /** 确认后执行：同一事务清空两表；页面层锁 + 服务层锁双重防连击 */
@@ -995,6 +988,8 @@ struct Index {
       }
       this.batchSelected = selected;
       this.batchMessages = parts;
+      // V7：多条消息必须打开手动导入面板展示拆条预览与勾选，避免手机端只弹 toast 看不到预览
+      this.showImportSheet = true;
       promptAction.showToast({ message: '识别到 ' + parts.length + ' 条消息，请确认后导入' });
       return;
     }
@@ -1057,6 +1052,17 @@ struct Index {
       nextSelected.push(i === index ? !this.batchSelected[i] : this.batchSelected[i]);
     }
     this.batchSelected = nextSelected;
+  }
+
+  /** V7：已勾选拆条数（按钮文案随勾选动态变化，不写死） */
+  private batchPickedCount(): number {
+    let count: number = 0;
+    for (let i = 0; i < this.batchMessages.length; i++) {
+      if (i < this.batchSelected.length && this.batchSelected[i]) {
+        count = count + 1;
+      }
+    }
+    return count;
   }
 
   /** 2.2.0 项4：小艺语音输入（端侧 ASR）→ 识别文本回填输入框 */
@@ -1370,9 +1376,10 @@ struct Index {
           // colorInvert 保持 false：图标/文字走手动双态资源对，硬编码白色不参与自动反色。
           // 2.3.0 收口（R9）：运行时探测通过才挂官方沉浸材质，否则 systemMaterial 不传，
           // 由下方 .barBackgroundColor 主题卡片实色兜底。
+          // V7 B0：Dock 结构冻结，只把写死的紫色 materialColor 改为随当前主题 accent 取色。
           systemMaterial: this.materialAvailable ? new uiMaterial.ImmersiveMaterial({
             style: uiMaterial.ImmersiveStyle.THIN,
-            materialColor: this.isDark ? '#26C99BE8' : '#1A6D28A6',
+            materialColor: (this.isDark ? '#26' : '#1A') + this.tone.accent.substring(1),
             colorInvert: false,
             applyShadow: true,
             interactive: true,
@@ -1611,126 +1618,152 @@ struct Index {
     }
   }
 
-  /** 应用锁全屏遮罩：system / password / simulated 三分流，含退出应用逃生路 */
+  /** 应用锁全屏遮罩：scrim + 360vp 居中卡片（2.3.3 收口；V7 B0 去衬线）；含退出应用逃生路 */
   @Builder
   buildLockOverlay() {
-    Column({ space: 14 }) {
-      Text('应用锁')
-        .fontFamily(Typography.FAMILY)
-        .fontSize(24)
-        .fontWeight(Weight.TITLE)
-        .fontColor($r('app.color.color_on_scrim'))
-      Text(this.lockMode === LOCK_MODE_PASSWORD
-        ? '请输入应用锁密码'
-        : (this.lockMode === LOCK_MODE_SYSTEM
-          ? '请验证指纹或面容以继续'
-          : '模拟验证（当前设备无生物识别硬件）'))
-        .fontFamily(Typography.SANS_FAMILY)
-        .fontSize(14)
-        .fontColor($r('app.color.color_on_scrim_dim'))
-        .textAlign(TextAlign.Center)
-      if (this.lockStatus.length > 0) {
-        Text(this.lockStatus)
-          .fontFamily(Typography.SANS_FAMILY)
-          .fontSize(12)
-          .fontColor($r('app.color.color_on_scrim_dimmer'))
-          .textAlign(TextAlign.Center)
-          .width('86%')
-      }
+    Column() {
+      Column({ space: 14 }) {
+        Stack({ alignContent: Alignment.Center }) {
+          Circle()
+            .width(52)
+            .height(52)
+            .fill($r('app.color.color_icon_chip_bg'))
+          SymbolGlyph($r('sys.symbol.lock_fill'))
+            .fontSize(24)
+            .fontColor([this.tone.accent])
+        }
+        .width(52)
+        .height(52)
 
-      if (this.lockMode === LOCK_MODE_PASSWORD) {
-        TextInput({ text: this.lockPwd, placeholder: '4–6 位数字密码' })
-          .type(InputType.Password)
-          .maxLength(6)
-          .width('70%')
-          .height(46)
-          .fontSize(16)
+        Text('应用锁')
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(22)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.color_text_primary'))
+        Text(this.lockMode === LOCK_MODE_PASSWORD
+          ? '请输入应用锁密码'
+          : (this.lockMode === LOCK_MODE_SYSTEM
+            ? '请验证指纹或面容以继续'
+            : '模拟验证（当前设备无生物识别硬件）'))
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(14)
+          .fontColor($r('app.color.color_text_secondary'))
           .textAlign(TextAlign.Center)
-          .borderRadius(Radius.BUTTON)
-          .backgroundColor($r('app.color.color_on_scrim_btn_ghost_bg'))
-          .fontColor($r('app.color.color_on_scrim'))
-          .caretColor(Color.White)
-          .margin({ top: 8 })
-          .onChange((value: string) => {
-            this.lockPwd = value;
-            this.lockPwdError = '';
-          })
-          .onSubmit(() => {
-            this.submitPassword();
-          })
-        if (this.lockPwdError.length > 0) {
-          Text(this.lockPwdError)
+        if (this.lockStatus.length > 0) {
+          Text(this.lockStatus)
             .fontFamily(Typography.SANS_FAMILY)
             .fontSize(12)
-            .fontColor($r('app.color.color_on_scrim_dimmer'))
+            .fontColor($r('app.color.color_text_tertiary'))
             .textAlign(TextAlign.Center)
-            .width('86%')
+            .width('100%')
         }
-        Button(this.lockBusy ? '验证中…' : '解锁')
-          .fontSize(15)
-          .fontColor($r('app.color.color_on_scrim_btn_text'))
-          .backgroundColor($r('app.color.color_on_scrim_btn_bg'))
-          .borderRadius(Radius.BUTTON)
-          .height(44)
-          .width('70%')
-          .enabled(!this.lockBusy)
-          .onClick(() => {
-            this.submitPassword();
-          })
-      } else if (this.lockMode === LOCK_MODE_SIMULATED) {
-        Button('模拟验证通过')
-          .fontSize(15)
-          .fontColor($r('app.color.color_on_scrim_btn_text'))
-          .backgroundColor($r('app.color.color_on_scrim_btn_bg'))
-          .borderRadius(Radius.BUTTON)
-          .height(44)
-          .width('70%')
-          .margin({ top: 8 })
-          .onClick(() => {
-            this.simulatedPass();
-          })
-      } else {
-        Button(this.lockBusy ? '验证中…' : '重新验证')
-          .fontSize(15)
-          .fontColor($r('app.color.color_on_scrim_btn_text'))
-          .backgroundColor($r('app.color.color_on_scrim_btn_bg'))
-          .borderRadius(Radius.BUTTON)
-          .height(44)
-          .width('70%')
-          .margin({ top: 8 })
-          .enabled(!this.lockBusy)
-          .onClick(() => {
-            this.runSystemAuth();
-          })
-        if (this.hasAppPassword) {
-          Button('使用密码解锁')
-            .fontSize(14)
-            .fontColor($r('app.color.color_on_scrim'))
-            .backgroundColor($r('app.color.color_on_scrim_btn_ghost_bg'))
-            .borderRadius(Radius.BUTTON)
-            .height(42)
-            .width('70%')
-            .onClick(() => {
-              this.usePasswordUnlock();
-            })
-        }
-      }
 
-      // 逃生路：任何模式下都必须能离开，绝不再出现「点了没反应」的假取消
-      Button('退出应用')
-        .fontSize(14)
-        .fontColor($r('app.color.color_on_scrim'))
-        .backgroundColor($r('app.color.color_on_scrim_btn_ghost_bg'))
-        .borderRadius(Radius.BUTTON)
-        .height(42)
-        .width('70%')
-        .margin({ top: 2 })
-        .onClick(() => {
-          this.exitApp();
+        if (this.lockMode === LOCK_MODE_PASSWORD) {
+          TextInput({ text: this.lockPwd, placeholder: '4–6 位数字密码' })
+            .type(InputType.Password)
+            .maxLength(6)
+            .width('100%')
+            .height(48)
+            .fontSize(16)
+            .fontFamily(Typography.SANS_FAMILY)
+            .textAlign(TextAlign.Center)
+            .borderRadius(Radius.BUTTON)
+            .backgroundColor($r('app.color.color_input_bg'))
+            .fontColor($r('app.color.color_text_primary'))
+            .placeholderColor($r('app.color.color_text_tertiary'))
+            .caretColor(this.tone.accent)
+            .onChange((value: string) => {
+              this.lockPwd = value;
+              this.lockPwdError = '';
+            })
+            .onSubmit(() => {
+              this.submitPassword();
+            })
+          if (this.lockPwdError.length > 0) {
+            Text(this.lockPwdError)
+              .fontFamily(Typography.SANS_FAMILY)
+              .fontSize(12)
+              .fontColor($r('app.color.color_danger'))
+              .textAlign(TextAlign.Center)
+              .width('100%')
+          }
+          AppButton({
+            label: this.lockBusy ? '验证中…' : '解锁',
+            variant: 'primary',
+            btnSize: 'lg',
+            fullWidth: true,
+            busy: this.lockBusy,
+            isEnabled: !this.lockBusy,
+            accentColor: this.tone.accent,
+            accentSoftColor: this.tone.accentSoft,
+            onTap: () => {
+              this.submitPassword();
+            }
+          })
+        } else if (this.lockMode === LOCK_MODE_SIMULATED) {
+          AppButton({
+            label: '模拟验证通过',
+            variant: 'primary',
+            btnSize: 'lg',
+            fullWidth: true,
+            accentColor: this.tone.accent,
+            accentSoftColor: this.tone.accentSoft,
+            onTap: () => {
+              this.simulatedPass();
+            }
+          })
+        } else {
+          AppButton({
+            label: this.lockBusy ? '验证中…' : '重新验证',
+            variant: 'primary',
+            btnSize: 'lg',
+            fullWidth: true,
+            busy: this.lockBusy,
+            isEnabled: !this.lockBusy,
+            accentColor: this.tone.accent,
+            accentSoftColor: this.tone.accentSoft,
+            onTap: () => {
+              this.runSystemAuth();
+            }
+          })
+          if (this.hasAppPassword) {
+            AppButton({
+              label: '使用密码解锁',
+              variant: 'secondary',
+              btnSize: 'lg',
+              fullWidth: true,
+              accentColor: this.tone.accent,
+              accentSoftColor: this.tone.accentSoft,
+              onTap: () => {
+                this.usePasswordUnlock();
+              }
+            })
+          }
+        }
+
+        // 逃生路：任何模式下都必须能离开，绝不再出现「点了没反应」的假取消
+        AppButton({
+          label: '退出应用',
+          variant: 'text',
+          fullWidth: true,
+          accentColor: this.tone.accent,
+          accentSoftColor: this.tone.accentSoft,
+          onTap: () => {
+            this.exitApp();
+          }
         })
+      }
+      .width('100%')
+      .constraintSize({ maxWidth: 360 })
+      .padding(24)
+      .backgroundColor($r('app.color.color_bg_card'))
+      .borderRadius(Radius.CARD)
+      .shadow(ShadowToken.modal.near)
+      .alignItems(HorizontalAlign.Center)
     }
     .width('100%')
     .height('100%')
+    .padding({ left: 24, right: 24 })
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
     .backgroundColor($r('app.color.color_scrim'))
@@ -1757,7 +1790,7 @@ struct Index {
           .fontColor([this.currentTab === index ? Color.White : $r('app.color.color_dock_inactive')])
         Text(title)
           .fontFamily(Typography.SANS_FAMILY)
-          .fontSize(10)
+          .fontSize(11)
           .fontWeight(this.currentTab === index ? FontWeight.Medium : FontWeight.Normal)
           .fontColor(this.currentTab === index ? Color.White : $r('app.color.color_dock_inactive'))
       }
@@ -1987,11 +2020,9 @@ struct Index {
   @Builder
   buildImportEntry() {
     Row({ space: 8 }) {
-      Text('＋')
-        .fontFamily(Typography.SANS_FAMILY)
+      SymbolGlyph($r('sys.symbol.plus'))
         .fontSize(15)
-        .fontWeight(Weight.TITLE)
-        .fontColor(this.tone.accent)
+        .fontColor([this.tone.accent])
       Text(this.importEntryLabel())
         .fontFamily(Typography.SANS_FAMILY)
         .fontSize(13.5)
@@ -2037,19 +2068,22 @@ struct Index {
     Column({ space: 14 }) {
       Row() {
         Text('手动导入群消息')
-          .fontFamily(Typography.FAMILY)
+          .fontFamily(Typography.SANS_FAMILY)
           .fontSize(18)
           .fontWeight(Weight.TITLE)
           .fontColor($r('app.color.color_text_primary'))
         Blank()
-        Text('✕')
-          .fontFamily(Typography.SANS_FAMILY)
-          .fontSize(16)
-          .fontColor($r('app.color.color_text_tertiary'))
-          .padding(8)
-          .onClick(() => {
-            this.showImportSheet = false;
-          })
+        Stack({ alignContent: Alignment.Center }) {
+          SymbolGlyph($r('sys.symbol.xmark'))
+            .fontSize(16)
+            .fontColor([$r('app.color.color_text_tertiary')])
+        }
+        .width(40)
+        .height(40)
+        .borderRadius(20)
+        .onClick(() => {
+          this.showImportSheet = false;
+        })
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
@@ -2086,34 +2120,44 @@ struct Index {
           }
         })
 
-      // 2.2.0 项4：小艺语音输入（端侧 ASR）+ 项9：记录方式入口
+      // 2.2.0 项4：小艺语音输入（端侧 ASR）+ 项9：记录方式入口（2.3.3 符号收口）
       Row({ space: 10 }) {
-        Text(this.voiceListening ? '■ 停止语音' : '🎤 语音输入')
-          .fontFamily(Typography.SANS_FAMILY)
-          .fontSize(13)
-          .fontWeight(Weight.TITLE)
-          .fontColor(this.voiceListening ? Color.White : this.tone.accent)
-          .textAlign(TextAlign.Center)
-          .layoutWeight(1)
-          .height(38)
-          .backgroundColor(this.voiceListening ? this.tone.accent : this.tone.accentSoft)
-          .borderRadius(Radius.BUTTON)
-          .onClick(() => {
-            this.startVoiceInput();
-          })
-        Text('🧭 更多记录方式')
-          .fontFamily(Typography.SANS_FAMILY)
-          .fontSize(13)
-          .fontColor($r('app.color.color_text_secondary'))
-          .textAlign(TextAlign.Center)
-          .layoutWeight(1)
-          .height(38)
-          .backgroundColor($r('app.color.color_card_sand'))
-          .borderRadius(Radius.BUTTON)
-          .onClick(() => {
-            this.showImportSheet = false;
-            this.showTriggerSheet = true;
-          })
+        Row({ space: 6 }) {
+          SymbolGlyph(this.voiceListening ? $r('sys.symbol.mic_fill') : $r('sys.symbol.mic'))
+            .fontSize(14)
+            .fontColor([this.voiceListening ? Color.White : this.tone.accent])
+          Text(this.voiceListening ? '停止语音' : '语音输入')
+            .fontFamily(Typography.SANS_FAMILY)
+            .fontSize(13)
+            .fontWeight(Weight.TITLE)
+            .fontColor(this.voiceListening ? Color.White : this.tone.accent)
+        }
+        .justifyContent(FlexAlign.Center)
+        .layoutWeight(1)
+        .height(40)
+        .backgroundColor(this.voiceListening ? this.tone.accent : this.tone.accentSoft)
+        .borderRadius(Radius.BUTTON)
+        .onClick(() => {
+          this.startVoiceInput();
+        })
+        Row({ space: 6 }) {
+          SymbolGlyph($r('sys.symbol.square_grid_2x2'))
+            .fontSize(14)
+            .fontColor([$r('app.color.color_text_secondary')])
+          Text('更多记录方式')
+            .fontFamily(Typography.SANS_FAMILY)
+            .fontSize(13)
+            .fontColor($r('app.color.color_text_secondary'))
+        }
+        .justifyContent(FlexAlign.Center)
+        .layoutWeight(1)
+        .height(40)
+        .backgroundColor($r('app.color.color_card_sand'))
+        .borderRadius(Radius.BUTTON)
+        .onClick(() => {
+          this.showImportSheet = false;
+          this.showTriggerSheet = true;
+        })
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
@@ -2144,12 +2188,25 @@ struct Index {
             Column({ space: 8 }) {
               ForEach(this.batchMessages, (msg: SplitMessage, idx: number) => {
                 Row({ space: 10 }) {
-                  Text((idx < this.batchSelected.length && this.batchSelected[idx]) ? '☑' : '☐')
-                    .fontSize(18)
-                    .fontColor(this.tone.accent)
-                    .onClick(() => {
-                      this.toggleBatchAt(idx);
-                    })
+                  Stack({ alignContent: Alignment.Center }) {
+                    if (idx < this.batchSelected.length && this.batchSelected[idx]) {
+                      SymbolGlyph($r('sys.symbol.checkmark_circle_fill'))
+                        .fontSize(20)
+                        .fontColor([this.tone.accent])
+                    } else {
+                      Circle()
+                        .width(20)
+                        .height(20)
+                        .fill(Color.Transparent)
+                        .stroke($r('app.color.color_stroke'))
+                        .strokeWidth(1.5)
+                    }
+                  }
+                  .width(36)
+                  .height(36)
+                  .onClick(() => {
+                    this.toggleBatchAt(idx);
+                  })
                   Column({ space: 2 }) {
                     Text(msg.content)
                       .fontFamily(Typography.SANS_FAMILY)
@@ -2168,13 +2225,16 @@ struct Index {
                   }
                   .alignItems(HorizontalAlign.Start)
                   .layoutWeight(1)
-                  Text('✕')
-                    .fontSize(13)
-                    .fontColor($r('app.color.color_text_tertiary'))
-                    .padding(4)
-                    .onClick(() => {
-                      this.removeBatchAt(idx);
-                    })
+                  Stack({ alignContent: Alignment.Center }) {
+                    SymbolGlyph($r('sys.symbol.xmark'))
+                      .fontSize(13)
+                      .fontColor([$r('app.color.color_text_tertiary')])
+                  }
+                  .width(32)
+                  .height(32)
+                  .onClick(() => {
+                    this.removeBatchAt(idx);
+                  })
                 }
                 .width('100%')
                 .padding(10)
@@ -2212,7 +2272,9 @@ struct Index {
               this.showImportSheet = false;
             }
           })
-        Text(this.lvActive ? '提炼中…' : (this.batchMessages.length > 0 ? '导入所选消息' : '确认提炼'))
+        Text(this.lvActive ? '提炼中…' : (this.batchMessages.length > 0
+          ? ('导入所选 ' + this.batchPickedCount().toString() + ' 条')
+          : '确认提炼'))
           .fontFamily(Typography.SANS_FAMILY)
           .fontSize(14)
           .fontWeight(Weight.TITLE)
@@ -2248,19 +2310,22 @@ struct Index {
     Column({ space: 12 }) {
       Row() {
         Text('记录方式')
-          .fontFamily(Typography.FAMILY)
+          .fontFamily(Typography.SANS_FAMILY)
           .fontSize(18)
           .fontWeight(Weight.TITLE)
           .fontColor($r('app.color.color_text_primary'))
         Blank()
-        Text('✕')
-          .fontFamily(Typography.SANS_FAMILY)
-          .fontSize(16)
-          .fontColor($r('app.color.color_text_tertiary'))
-          .padding(8)
-          .onClick(() => {
-            this.showTriggerSheet = false;
-          })
+        Stack({ alignContent: Alignment.Center }) {
+          SymbolGlyph($r('sys.symbol.xmark'))
+            .fontSize(16)
+            .fontColor([$r('app.color.color_text_tertiary')])
+        }
+        .width(40)
+        .height(40)
+        .borderRadius(20)
+        .onClick(() => {
+          this.showTriggerSheet = false;
+        })
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
@@ -2271,7 +2336,7 @@ struct Index {
             Column({ space: 3 }) {
               Row({ space: 8 }) {
                 Text(m.active ? '●' : '○')
-                  .fontSize(10)
+                  .fontSize(11)
                   .fontColor(m.active ? this.tone.accent : $r('app.color.color_text_tertiary'))
                 Text(m.name)
                   .fontFamily(Typography.SANS_FAMILY)
@@ -2336,19 +2401,19 @@ struct Index {
         Text(this.todoCount.toString())
           .fontSize(20).fontWeight(FontWeight.Bold)
           .fontColor(this.tone.accent)
-        Text('待办').fontSize(10).fontColor($r('app.color.color_text_tertiary'))
+        Text('待办').fontSize(11).fontColor($r('app.color.color_text_tertiary'))
       }.layoutWeight(1).alignItems(HorizontalAlign.Center)
       Column({ space: 2 }) {
         Text(this.completedCount.toString())
           .fontSize(20).fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.color_text_primary'))
-        Text('已完成').fontSize(10).fontColor($r('app.color.color_text_tertiary'))
+        Text('已完成').fontSize(11).fontColor($r('app.color.color_text_tertiary'))
       }.layoutWeight(1).alignItems(HorizontalAlign.Center)
       Column({ space: 2 }) {
         Text(this.todayItems.length.toString())
           .fontSize(20).fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.color_text_primary'))
-        Text('今日').fontSize(10).fontColor($r('app.color.color_text_tertiary'))
+        Text('今日').fontSize(11).fontColor($r('app.color.color_text_tertiary'))
       }.layoutWeight(1).alignItems(HorizontalAlign.Center)
     }
     .width('100%')
@@ -2384,10 +2449,6 @@ struct Index {
               dueHint: this.dueHint,
               accent: this.tone.accent,
               accentSoft: this.tone.accentSoft,
-              gradientTop: this.tone.gradientTop,
-              gradientMid: this.tone.gradientMid,
-              gradientBottom: this.tone.gradientBottom,
-              glow: this.tone.glow,
               isDark: this.isDark,
               onTodoTap: () => {
                 // R37：清理重复赋值（原同一行写两次，无功能差异但误导阅读）
@@ -2484,34 +2545,59 @@ struct Index {
     Stack({ alignContent: Alignment.TopStart }) {
       Column({ space: 10 }) {
         Row() {
-          Text('导入一条群消息')
-            .fontSize(FontSize.CARD_TITLE)
-            .fontWeight(500)
-            .fontColor($r('app.color.color_text_primary'))
-            .letterSpacing(0)
-            .layoutWeight(1)
-          // 2.2.0：语音输入 + 「更多记录方式」入口（替代原静态文案「粘贴或分享」）
-          Text(this.voiceListening ? '● 正在听…' : '🎤 语音')
-            .fontSize(FontSize.CAPTION)
-            .fontColor(this.voiceListening ? this.tone.accent : $r('app.color.color_text_tertiary'))
-            .padding({ left: 4, right: 4 })
-            .onClick(() => {
-              this.startVoiceInput();
-            })
-          Text('更多方式 ›')
-            .fontSize(FontSize.CAPTION)
-            .fontColor(this.tone.accent)
-            .onClick(() => {
-              this.showTriggerSheet = true;
-            })
+          // V7：点标题打开完整手动导入面板（拆条预览 / 勾选 / 语音 / 更多方式）
+          Row({ space: 2 }) {
+            Text('导入一条群消息')
+              .fontFamily(Typography.SANS_FAMILY)
+              .fontSize(FontSize.CARD_TITLE)
+              .fontWeight(500)
+              .fontColor($r('app.color.color_text_primary'))
+              .letterSpacing(0)
+            SymbolGlyph($r('sys.symbol.chevron_right'))
+              .fontSize(12)
+              .fontColor([$r('app.color.color_text_tertiary')])
+          }
+          .layoutWeight(1)
+          .onClick(() => {
+            this.showImportSheet = true;
+          })
+          // 2.2.0：语音输入 + 「更多记录方式」入口（2.3.3 符号收口，无 Emoji）
+          Row({ space: 4 }) {
+            SymbolGlyph($r('sys.symbol.mic'))
+              .fontSize(14)
+              .fontColor([this.voiceListening ? this.tone.accent : $r('app.color.color_text_tertiary')])
+            Text(this.voiceListening ? '正在听…' : '语音')
+              .fontFamily(Typography.SANS_FAMILY)
+              .fontSize(FontSize.CAPTION)
+              .fontColor(this.voiceListening ? this.tone.accent : $r('app.color.color_text_tertiary'))
+          }
+          .padding({ left: 4, right: 4 })
+          .onClick(() => {
+            this.startVoiceInput();
+          })
+          Row({ space: 2 }) {
+            Text('更多')
+              .fontFamily(Typography.SANS_FAMILY)
+              .fontSize(FontSize.CAPTION)
+              .fontColor(this.tone.accent)
+            SymbolGlyph($r('sys.symbol.chevron_right'))
+              .fontSize(12)
+              .fontColor([this.tone.accent])
+          }
+          .padding({ left: 4, right: 2 })
+          .onClick(() => {
+            this.showTriggerSheet = true;
+          })
         }
         .width('100%')
 
         TextInput({ text: this.injectText, placeholder: '粘贴群消息，例如：@我 明天下午3点前请提交报名表' })
+          .fontFamily(Typography.SANS_FAMILY)
           .fontSize(FontSize.BODY)
+          .height(44)
           .backgroundColor($r('app.color.color_input_bg'))
           .borderRadius(Radius.BUTTON)
-          .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+          .padding({ left: 12, right: 12 })
           // 默认光标为系统蓝，显式绑定主题色（系统蓝清洗）
           .caretColor(this.tone.accent)
           .placeholderColor($r('app.color.color_text_tertiary'))
@@ -2522,15 +2608,13 @@ struct Index {
           })
 
         Button('导入并提炼')
+          .fontFamily(Typography.SANS_FAMILY)
           .fontSize(FontSize.BODY)
           .fontWeight(Weight.TITLE)
-          // R21-COLOR：主操作按钮统一引用主题主色（tone.accent），
-          // 不再写死黑色。旧版 borderRadius(12) 在 44 高按钮上只剩"方角"观感，
-          // 现按设计规范改为 24 圆角 + 48 高。
           .fontColor(Color.White)
           .backgroundColor(this.tone.accent)
-          .borderRadius(24)
-          .height(48)
+          .borderRadius(22)
+          .height(44)
           .width('100%')
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: MotionToken.PRESS_SCALE })
           .animation({ curve: MotionToken.bouncy, duration: MotionToken.DURATION })
@@ -2567,17 +2651,25 @@ struct Index {
       }
       .width('100%')
       .alignItems(HorizontalAlign.Start)
-      .padding(20)
-      .backgroundColor($r('app.color.color_surface_glass'))
-      .backgroundBlurStyle(BlurStyle.Thin, { policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
+      .padding(18)
+      .backgroundColor($r('app.color.color_bg_card'))
+      .border({ width: 1, color: $r('app.color.color_card_hairline') })
       .borderRadius(Radius.CARD)
-      .shadow(ShadowToken.raised.near)
+      // V7 B3：手机端完整手动导入面板（拆条预览 / 勾选 / 语音 / 更多方式），点标题打开
+      .bindSheet(this.showImportSheet, this.importSheet(), {
+        height: SheetSize.FIT_CONTENT,
+        dragBar: true,
+        showClose: false,
+        backgroundColor: $r('app.color.color_bg_card'),
+        onDisappear: () => {
+          this.showImportSheet = false;
+        }
+      })
     }
     .width('100%')
     .borderRadius(Radius.CARD)
     .backgroundColor(Color.Transparent)
-    .shadow(ShadowToken.raised.far)
-    .margin({ top: 16, bottom: Spacing.XL })
+    .margin({ top: 12, bottom: 16 })
     // 2.2.0 项9：记录方式清单半模态
     .bindSheet(this.showTriggerSheet, this.triggerSheet(), {
       height: SheetSize.FIT_CONTENT,
@@ -2594,44 +2686,52 @@ struct Index {
   @Builder
   buildBriefCard() {
     Row({ space: 12 }) {
-      Text('📰')
-        .fontFamily(Typography.FAMILY)
-        .fontSize(24)
+      Stack({ alignContent: Alignment.Center }) {
+        Circle()
+          .width(36)
+          .height(36)
+          .fill(this.tone.accentSoft)
+        SymbolGlyph($r('sys.symbol.doc_text'))
+          .fontSize(18)
+          .fontColor([this.tone.accent])
+      }
+      .width(36)
+      .height(36)
+
       Column({ space: 2 }) {
-        AppText({
-          content: '累计统计',
-          textSize: FontSize.BODY,
-          textWeight: 500,
-          textColor: $r('app.color.color_text_primary'),
-          tracking: Typography.TITLE_TRACKING
-        })
+        Text('累计统计')
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.color_text_primary'))
         Text(`全部未处理 · @我 ${this.mentionCount} · 待办 ${this.todoCount} · 重要 ${this.importantCount}`)
-          .fontFamily(Typography.FAMILY)
+          .fontFamily(Typography.SANS_FAMILY)
           .fontSize(12)
           .fontColor($r('app.color.color_text_secondary'))
         Text('下方列表仅展示今日情报，统计为全部历史累计')
-          .fontFamily(Typography.FAMILY)
-          .fontSize(FontSize.MICRO)
-          .fontWeight(Weight.LIGHT)
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(11)
           .fontColor($r('app.color.color_text_tertiary'))
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
 
-      Text('✕')
-        .fontFamily(Typography.FAMILY)
-        .fontSize(16)
-        .fontColor($r('app.color.color_text_tertiary'))
-        .onClick(() => {
-          this.closeMorningBrief();
-        })
+      Stack({ alignContent: Alignment.Center }) {
+        SymbolGlyph($r('sys.symbol.xmark'))
+          .fontSize(14)
+          .fontColor([$r('app.color.color_text_tertiary')])
+      }
+      .width(32)
+      .height(32)
+      .onClick(() => {
+        this.closeMorningBrief();
+      })
     }
     .width('100%')
     .padding(Spacing.MD)
-    // R21-STEP3：去掉绿色底（与 Hearthly 的中性底冲突），改为白底 + 极浅阴影
     .backgroundColor($r('app.color.color_bg_card'))
-    .borderRadius(Radius.PANEL)
-    .shadow(ShadowToken.hearthInner)
+    .border({ width: 1, color: $r('app.color.color_card_hairline') })
+    .borderRadius(Radius.CARD)
     .margin({ bottom: Spacing.MD })
   }
 
@@ -2663,14 +2763,13 @@ struct Index {
       Column({ space: 2 }) {
         Text(title)
           .fontFamily(Typography.SANS_FAMILY)
-          .fontSize(FontSize.BODY)
-          .fontWeight(Weight.TITLE)
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.color_text_primary'))
           .maxLines(1)
         Text(subtitle)
           .fontFamily(Typography.SANS_FAMILY)
-          .fontSize(FontSize.MICRO)
-          .fontWeight(Weight.LIGHT)
+          .fontSize(11)
           .fontColor($r('app.color.color_text_tertiary'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -2678,10 +2777,9 @@ struct Index {
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
 
-      Text('›')
-        .fontFamily(Typography.FAMILY)
-        .fontSize(18)
-        .fontColor(this.tone.accent)
+      SymbolGlyph($r('sys.symbol.chevron_right'))
+        .fontSize(14)
+        .fontColor([this.tone.accent])
     }
     .layoutWeight(1)
     .padding({ left: 14, right: 12, top: 14, bottom: 14 })
@@ -2699,8 +2797,8 @@ struct Index {
     }
     .width('100%')
     .backgroundColor($r('app.color.color_bg_card'))
+    .border({ width: 1, color: $r('app.color.color_card_hairline') })
     .borderRadius(Radius.CARD)
-    .shadow(ShadowToken.hearthCard)
     .margin({ bottom: 16 })
   }
 
@@ -2748,7 +2846,7 @@ struct Index {
     Row({ space: 8 }) {
       ForEach(this.categoryLabels, (label: string, index: number) => {
         Text(label)
-          .fontFamily(Typography.FAMILY)
+          .fontFamily(Typography.SANS_FAMILY)
           .fontSize(13)
           .fontWeight(this.categoryTabIndex === index ? Weight.TITLE : Weight.BODY)
           .fontColor(this.categoryTabIndex === index ? Color.White : $r('app.color.color_text_secondary'))
@@ -2763,7 +2861,9 @@ struct Index {
               ? this.tone.accent
               : $r('app.color.color_card_hairline')
           })
-          .padding({ left: 15, right: 15, top: 8, bottom: 8 })
+          .height(34)
+          .textAlign(TextAlign.Center)
+          .padding({ left: 15, right: 15 })
           .borderRadius(Radius.CAPSULE)
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: MotionToken.PRESS_SCALE })
           // 切换时给选中标签一个弹入：缩放 + 动模糊，220ms 后模糊归零
@@ -2847,11 +2947,7 @@ struct Index {
     EmptyState({
       icon: $r('sys.symbol.doc_text'),
       title: '暂无情报',
-      subtitle: '在上方粘贴一条群消息，或用系统分享发送到本应用，按本地规则提炼其中的待办与重要信息',
-      actionLabel: '清空输入',
-      onAction: () => {
-        this.injectText = '';
-      }
+      subtitle: '把群消息粘贴进来，或用系统分享发送到本应用，本地规则会提炼出待办与重要信息'
     })
       .margin({ top: 8 })
   }
@@ -2942,8 +3038,8 @@ struct IntelligenceCard {
   build() {
     Row({ space: 12 }) {
       Text(this.getCategoryLabel())
-        .fontFamily(Typography.FAMILY)
-        .fontSize(11)
+        .fontFamily(Typography.SANS_FAMILY)
+        .fontSize(12)
         .fontColor(Color.White)
         .backgroundColor(this.getCategoryColor())
         .padding({ left: 8, right: 8, top: 3, bottom: 3 })
@@ -2951,8 +3047,9 @@ struct IntelligenceCard {
 
       Column({ space: 4 }) {
         Text(this.item.summary)
-          .fontFamily(Typography.FAMILY)
-          .fontSize(14)
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
           .fontColor(this.getTitleColor())
           .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -2960,23 +3057,23 @@ struct IntelligenceCard {
 
         Row({ space: 8 }) {
           Text(this.item.appName)
-            .fontFamily(Typography.FAMILY)
+            .fontFamily(Typography.SANS_FAMILY)
             .fontSize(11)
             .fontColor($r('app.color.color_text_tertiary'))
           if (this.item.sender) {
             Text(this.item.sender)
-              .fontFamily(Typography.FAMILY)
+              .fontFamily(Typography.SANS_FAMILY)
               .fontSize(11)
               .fontColor($r('app.color.color_text_tertiary'))
           }
           Blank()
           // 来源/置信度标签（api 三档、rule 规则、legacy 历史）
           Text(this.getConfidenceLabel())
-            .fontFamily(Typography.FAMILY)
-            .fontSize(10)
+            .fontFamily(Typography.SANS_FAMILY)
+            .fontSize(11)
             .fontColor(this.getConfidenceColor())
           Text(DateUtils.formatTime(this.item.timestamp))
-            .fontFamily(Typography.FAMILY)
+            .fontFamily(Typography.SANS_FAMILY)
             .fontSize(11)
             .fontColor($r('app.color.color_text_tertiary'))
         }
@@ -3008,20 +3105,24 @@ struct IntelligenceCard {
         this.onComplete(this.item.id);
       })
 
-      // 分享按钮
-      Text('↗')
-        .fontFamily(Typography.FAMILY)
-        .fontSize(16)
-        .fontColor($r('app.color.color_text_tertiary'))
-        .onClick(() => {
-          this.onShare(this.item);
-        })
+      // 分享按钮（2.3.4：符号收口）
+      Stack({ alignContent: Alignment.Center }) {
+        SymbolGlyph($r('sys.symbol.arrowshape_turn_up_right_fill'))
+          .fontSize(15)
+          .fontColor([$r('app.color.color_text_tertiary')])
+      }
+      .width(40)
+      .height(40)
+      .borderRadius(20)
+      .onClick(() => {
+        this.onShare(this.item);
+      })
     }
     .width('100%')
-    .padding(20)
+    .padding(16)
     .backgroundColor($r('app.color.color_bg_card'))
+    .border({ width: 1, color: $r('app.color.color_card_hairline') })
     .borderRadius(Radius.CARD)
-    .shadow(ShadowToken.flat.near)
     .scale({ x: this.pressed ? 0.96 : 1.0, y: this.pressed ? 0.96 : 1.0 })
     .animation({ duration: 150, curve: Curve.EaseOut })
     .gesture(

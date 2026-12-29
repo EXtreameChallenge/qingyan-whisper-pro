@@ -30,11 +30,6 @@ export struct AppButton {
     return this.btnSize === 'lg' ? 48 : 44;
   }
 
-  private radiusFor(): Resource {
-    return this.btnSize === 'lg'
-      ? $r('app.float.radius_button_lg')
-      : $r('app.float.radius_button_md');
-  }
 
   private backgroundColorFor(): ResourceColor {
     if (this.isDisabled()) {
@@ -97,7 +92,8 @@ export struct AppButton {
             .color(this.loadingColorFor())
         }
         Text(this.label)
-          .fontFamily(Typography.FAMILY)
+          // 2.3.4 原生通透风：按钮文案改用系统无衬线（HarmonyOS Sans），不再用衬线
+          .fontFamily(Typography.SANS_FAMILY)
           .fontSize($r('app.float.font_body'))
           .fontWeight(FontWeight.Medium)
           .fontColor(this.fontColorFor())
@@ -109,11 +105,16 @@ export struct AppButton {
     .enabled(!this.isDisabled())
     .height(this.heightFor())
     .width(this.fullWidth ? '100%' : LayoutPolicy.wrapContent)
+    // 2.3.3：wrapContent 按钮必须带水平内边距；旧版无 padding，文字紧贴圆角边缘，
+    // 在「提醒与日历」等新卡片中呈现为“被裁切的小色块”。
+    .padding({ left: 18, right: 18 })
     .backgroundColor(this.backgroundColorFor())
-    .borderRadius(this.radiusFor())
+    // 2.3.3 实测修复：border() 会重置圆角，必须先 border 再 borderRadius，否则按钮呈直角。
     .border(this.variant === 'secondary'
       ? { color: $r('app.color.color_stroke'), width: 1 }
       : { color: Color.Transparent, width: 0 })
+    .borderRadius(this.btnSize === 'lg' ? 24 : 16)
+    .clip(true)
     .onClick(() => {
       if (!this.isDisabled()) {
         this.onTap();

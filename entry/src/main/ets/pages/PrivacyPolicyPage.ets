@@ -29,9 +29,10 @@ struct PrivacyPolicyPage {
   @Builder
   sectionTitle(text: string) {
     Text(text)
-      .fontFamily(Typography.FAMILY)
+      .fontFamily(Typography.SANS_FAMILY)
       .fontSize(16)
       .fontWeight(FontWeight.Medium)
+      .lineHeight(24)
       .fontColor($r('app.color.color_text_primary'))
       .margin({ top: 20, bottom: 8 })
   }
@@ -39,9 +40,9 @@ struct PrivacyPolicyPage {
   @Builder
   bodyText(text: string) {
     Text(text)
-      .fontFamily(Typography.FAMILY)
+      .fontFamily(Typography.SANS_FAMILY)
       .fontSize(13)
-      .lineHeight(20)
+      .lineHeight(21)
       .fontColor($r('app.color.color_text_secondary'))
       .margin({ top: 4, bottom: 4 })
   }
@@ -84,6 +85,27 @@ struct PrivacyPolicyPage {
         List({ space: 0 }) {
           ListItem() {
             Column({ space: 0 }) {
+              // V7：版本条
+              Row({ space: 8 }) {
+                SymbolGlyph($r('sys.symbol.doc_plaintext'))
+                  .fontSize(14)
+                  .fontColor([getThemeAccent()])
+                Text('v' + PRIVACY_POLICY_VERSION + ' · 更新于 ' + PRIVACY_POLICY_UPDATED_DATE)
+                  .fontFamily(Typography.SANS_FAMILY)
+                  .fontSize(12)
+                  .fontColor(getThemeAccent())
+                Blank()
+                Text('本地优先 · 不上传业务数据')
+                  .fontFamily(Typography.SANS_FAMILY)
+                  .fontSize(11)
+                  .fontColor($r('app.color.color_text_tertiary'))
+              }
+              .width('100%')
+              .padding({ left: 14, right: 14, top: 10, bottom: 10 })
+              .backgroundColor($r('app.color.color_bg_card'))
+              .border({ width: 1, color: $r('app.color.color_card_hairline') })
+              .borderRadius(Radius.CARD_INNER)
+
               // 应用与开发者信息
               Column({ space: 4 }) {
                 this.infoRow('应用名称', 'Whisper Pro（包名：com.notification.intelligence.pro）')
@@ -93,17 +115,17 @@ struct PrivacyPolicyPage {
               }
               .width('100%')
               .padding(20)
-              .backgroundColor($r('app.color.color_surface_glass'))
+              .margin({ top: 12 })
+              .backgroundColor($r('app.color.color_bg_card'))
+              .border({ width: 1, color: $r('app.color.color_card_hairline') })
               .borderRadius(Radius.CARD)
-              .backgroundBlurStyle(BlurStyle.Thin, { policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
-              .shadow(ShadowToken.flat.near)
 
               // 引言
               this.sectionTitle('引言')
               this.bodyText('本政策说明Whisper Pro（以下简称"本应用"）如何处理你在使用过程中产生的信息。本应用为本地处理类工具，消息文本仅在本机处理、不会上传至服务器；账号登录支持"华为账号登录"与"本地账号"两种方式，账号仅用于本机身份识别。请你在使用前完整阅读本政策。')
 
-              // 一、收集和处理的信息
-              this.sectionTitle('一、我们收集和处理的信息类型、目的、方式与范围')
+              // 一、收集和处理的信息（V7 §9.1：显式断行，消除「围」孤字）
+              this.sectionTitle('一、我们收集和处理的信息\n类型、目的、方式与范围')
 
               this.sectionTitle('1. 你粘贴或通过系统分享进入应用的文本内容')
               this.bodyText('信息类型：你手动粘贴到输入框的文字，或通过系统"分享"发送到本应用的消息文本，包括消息来源应用名、发送人、群名、标题、正文等字段。')
@@ -152,10 +174,9 @@ struct PrivacyPolicyPage {
             .width('100%')
             .alignItems(HorizontalAlign.Start)
             .padding(20)
-            .backgroundColor($r('app.color.color_surface_glass'))
+            .backgroundColor($r('app.color.color_bg_card'))
+            .border({ width: 1, color: $r('app.color.color_card_hairline') })
             .borderRadius(Radius.CARD)
-            .backgroundBlurStyle(BlurStyle.Thin, { policy: BlurStyleActivePolicy.ALWAYS_ACTIVE })
-            .shadow(ShadowToken.flat.near)
           }
         }
       }

@@ -4,7 +4,7 @@ import { pasteboard } from '@kit.BasicServicesKit';
 import { ReminderService, ReminderOpResult, TodoRemindInput } from '../services/ReminderService';
 import { CalendarLinkService, CalendarOpResult } from '../services/CalendarLinkService';
 import { AppButton } from './AppButton';
-import { Radius, ShadowToken, Typography, Weight } from '../constants/DesignTokens';
+import { FontSize, Radius, ShadowToken, Spacing, Typography, Weight } from '../constants/DesignTokens';
 
 /**
  * TodoRemindBar —— 待办详情页「提醒与日历」操作卡片。
@@ -156,63 +156,78 @@ export struct TodoRemindBar {
       Row({ space: 6 }) {
         Text('提醒与日历')
           .fontFamily(Typography.SANS_FAMILY)
-          .fontSize(11)
+          .fontSize(FontSize.MICRO)
           .fontWeight(Weight.TITLE)
+          .letterSpacing(0.6)
           .fontColor($r('app.color.color_text_tertiary'))
         Blank()
       }
       .width('100%')
 
-      Row({ space: 8 }) {
-        AppButton({
-          label: this.remindSet ? '取消提醒' : '提醒我',
-          variant: this.remindSet ? 'secondary' : 'primary',
-          fullWidth: false,
-          isEnabled: this.dueTime.trim().length > 0,
-          busy: this.busy,
-          onTap: () => {
-            this.toggleReminder();
-          }
-        })
-        AppButton({
-          label: this.calendarSet ? '移出日历' : '加入日历',
-          variant: 'secondary',
-          fullWidth: false,
-          isEnabled: this.dueTime.trim().length > 0,
-          busy: this.busy,
-          onTap: () => {
-            this.toggleCalendar();
-          }
-        })
-      }
-      .width('100%')
-      .justifyContent(FlexAlign.Start)
+      // 2.3.3 设计体系收口：四等宽 2×2 操作格，不再把 4 个不同变体挤成一条
+      // 参差不齐的行；主按钮只保留“提醒我”一个视觉重点。
+      Row({ space: 10 }) {
+        Column() {
+          AppButton({
+            label: this.remindSet ? '取消提醒' : '提醒我',
+            variant: this.remindSet ? 'secondary' : 'primary',
+            fullWidth: true,
+            isEnabled: this.dueTime.trim().length > 0,
+            busy: this.busy,
+            onTap: () => {
+              this.toggleReminder();
+            }
+          })
+        }
+        .layoutWeight(1)
 
-      Row({ space: 8 }) {
-        AppButton({
-          label: '每天 07:30 闹钟',
-          variant: 'ghost',
-          fullWidth: false,
-          busy: this.busy,
-          onTap: () => {
-            this.scheduleAlarm();
-          }
-        })
-        AppButton({
-          label: '导出 .ics',
-          variant: 'text',
-          fullWidth: false,
-          busy: this.busy,
-          onTap: () => {
-            this.exportIcs();
-          }
-        })
+        Column() {
+          AppButton({
+            label: this.calendarSet ? '移出日历' : '加入日历',
+            variant: 'secondary',
+            fullWidth: true,
+            isEnabled: this.dueTime.trim().length > 0,
+            busy: this.busy,
+            onTap: () => {
+              this.toggleCalendar();
+            }
+          })
+        }
+        .layoutWeight(1)
       }
       .width('100%')
-      .justifyContent(FlexAlign.Start)
+
+      Row({ space: 10 }) {
+        Column() {
+          AppButton({
+            label: '每天 07:30 闹钟',
+            variant: 'ghost',
+            fullWidth: true,
+            busy: this.busy,
+            onTap: () => {
+              this.scheduleAlarm();
+            }
+          })
+        }
+        .layoutWeight(1)
+
+        Column() {
+          AppButton({
+            label: '导出 .ics',
+            variant: 'secondary',
+            fullWidth: true,
+            busy: this.busy,
+            onTap: () => {
+              this.exportIcs();
+            }
+          })
+        }
+        .layoutWeight(1)
+      }
+      .width('100%')
     }
     .width('100%')
-    .padding(18)
+    .padding(Spacing.CARD_PADDING)
     .backgroundColor($r('app.color.color_bg_card'))
     .borderRadius(Radius.CARD)
     .shadow(ShadowToken.hearthCard)

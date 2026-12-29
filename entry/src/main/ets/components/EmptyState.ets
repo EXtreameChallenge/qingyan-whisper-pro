@@ -3,6 +3,9 @@
  * 展示图标、标题、副标题与可选主操作按钮 / 次操作按钮。
  * 内部按钮复用 AppButton，避免与按钮组件双实现漂移。
  *
+ * 2.3.4 原生通透风：文本由 AppText（衬线）改为 HarmonyOS Sans，图标 48→40、
+ * 间距与内边距收紧，空状态更轻更短，避免在首页把主操作挤到 Dock 下方。
+ *
  * R21-BUGFIX（空状态上下抖动）：
  * 旧版在 aboutToAppear 里启动了一个无限循环的「呼吸浮动」——
  *   animateTo({ iterations: -1, playMode: Alternate }, () => { breathOffset = 6 })
@@ -15,14 +18,14 @@
  * 不再有任何位移 / 缩放 / 循环动画 —— 图标与文字位置恒定，不随重建重播。
  */
 import { AppButton } from './AppButton';
-import { AppText } from './AppText';
-import { Typography } from '../constants/DesignTokens';
+import { Typography, TypeScale } from '../constants/DesignTokens';
 
 @ComponentV2
 export struct EmptyState {
   @Param icon: Resource = $r('sys.symbol.doc_text');
   @Param title: string = '';
   @Param subtitle: string = '';
+  @Param compact: boolean = false;
   @Param actionLabel: string = '';
   /** R21-COLOR：空状态主操作的视觉权重。默认 ghost（浅灰底深灰字），
    *  避免"清空输入"这类非破坏性动作铺一大块亮色，把焦点从内容上抢走。 */
@@ -32,37 +35,43 @@ export struct EmptyState {
   @Param onSecondaryAction: () => void = () => {};
 
   build() {
-    Column({ space: $r('app.float.space_inner_m') }) {
-      SymbolGlyph(this.icon)
-        .fontSize(48)
-        .fontColor([$r('app.color.color_text_tertiary')])
+    Column({ space: this.compact ? 4 : 8 }) {
+      if (!this.compact) {
+        SymbolGlyph(this.icon)
+          .fontSize(40)
+          .fontColor([$r('app.color.color_text_tertiary')])
+      }
 
-      AppText({
-        content: this.title,
-        textSize: 16,
-        textWeight: 500,
-        textColor: $r('app.color.color_text_primary'),
-        textAlign: TextAlign.Center,
-        tracking: Typography.TITLE_TRACKING
-      })
+      if (this.title.length > 0) {
+        Text(this.title)
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(TypeScale.SUBTITLE)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.color_text_primary'))
+          .textAlign(TextAlign.Center)
+      }
 
       if (this.subtitle.length > 0) {
-        AppText({
-          content: this.subtitle,
-          textSize: 14,
-          textColor: $r('app.color.color_text_secondary'),
-          textAlign: TextAlign.Center
-        })
+        Text(this.subtitle)
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(TypeScale.FOOTNOTE)
+          .fontColor($r('app.color.color_text_secondary'))
+          .textAlign(TextAlign.Center)
+          .lineHeight(18)
       }
 
       if (this.actionLabel.length > 0) {
-        AppButton({
-          label: this.actionLabel,
-          variant: this.actionVariant,
-          btnSize: 'lg',
-          fullWidth: true,
-          onTap: () => this.onAction()
-        })
+        Column() {
+          AppButton({
+            label: this.actionLabel,
+            variant: this.actionVariant,
+            btnSize: 'lg',
+            fullWidth: true,
+            onTap: () => this.onAction()
+          })
+        }
+        .width('100%')
+        .margin({ top: 6 })
       }
 
       if (this.secondaryLabel.length > 0) {
@@ -74,7 +83,7 @@ export struct EmptyState {
       }
     }
     .width('100%')
-    .padding($r('app.float.space_section'))
+    .padding({ left: 16, right: 16, top: this.compact ? 4 : 16, bottom: this.compact ? 4 : 16 })
     .alignItems(HorizontalAlign.Center)
   }
 }

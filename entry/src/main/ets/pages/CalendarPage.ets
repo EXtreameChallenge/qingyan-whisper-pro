@@ -3,6 +3,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { IntelligenceDao } from '../database/IntelligenceDao';
 import { IntelligenceItem, IntelligenceCategory } from '../models/IntelligenceItem';
 import { notifyDataChanged } from '../services/DataRefreshBus';
+import { ErrorState } from '../components/ErrorState';
 import { FontSize, Layout, Radius, ShadowToken, Typography, Weight, getThemeAccent } from '../constants/DesignTokens';
 
 const DOMAIN = 0x0006;
@@ -51,6 +52,11 @@ export struct CalendarPage {
   /** R23：日历内新建日程（悬浮按钮 + 轻量弹层，不跳二级页） */
   @Local showCreate: boolean = false;
   @Local newTitle: string = '';
+  @Local createHint: string = '';
+  @Local isSavingSchedule: boolean = false;
+  @Local loading: boolean = true;
+  @Local loadError: boolean = false;
+  @Local missingDueCount: number = 0;
 
   private items: IntelligenceItem[] = [];
   private dao: IntelligenceDao = new IntelligenceDao();
@@ -68,12 +74,22 @@ export struct CalendarPage {
   }
 
   private async loadData(): Promise<void> {
+    this.loading = true;
+    this.loadError = false;
     try {
       this.items = await this.dao.getAll();
     } catch (error) {
       hilog.error(DOMAIN, TAG, 'load failed: %{public}s', String(error));
       this.items = [];
+      this.loadError = true;
+    } finally {
+      this.loading = false;
     }
+  }
+
+  private async reloadData(): Promise<void> {
+    await this.loadData();
+    this.rebuild();
   }
 
   /** 归日键：YYYY-MM-DD */
@@ -122,21 +138,45 @@ export struct CalendarPage {
     return dots;
   }
 
-  /** R23：把「选中日期 09:00」作为默认时间，在日历里直接落一条日程 */
+  /**
+   * V7 L3 新建日程：只收标题 + 所选日期，dueTime 固定 T09:00 写入本地库并立即刷新列表。
+   * 空标题禁用视觉态并给出明确提示；无有效 dueTime 或写入失败均如实提示，不静默失败。
+   */
   private async createSchedule(): Promise<void> {
-    const title: string = this.newTitle.trim();
-    if (title.length === 0) {
+    if (this.isSavingSchedule) {
       return;
     }
+    const title: string = this.newTitle.trim();
+    if (title.length === 0) {
+      this.createHint = '请填写日程标题后再保存';
+      promptAction.showToast({ message: '日程标题不能为空' });
+      return;
+    }
+    const checkedDate: Date = new Date(this.year, this.month - 1, this.selectedDay);
+    if (checkedDate.getFullYear() !== this.year || checkedDate.getMonth() !== this.month - 1 ||
+      checkedDate.getDate() !== this.selectedDay) {
+      this.createHint = '所选日期无效，请重新选择日期';
+      promptAction.showToast({ message: '所选日期无效，请重新选择' });
+      return;
+    }
+    const mm: string = this.month < 10 ? '0' + this.month.toString() : this.month.toString();
+    const dd: string = this.selectedDay < 10 ? '0' + this.selectedDay.toString() : this.selectedDay.toString();
+    const dueTime: string = this.year.toString() + '-' + mm + '-' + dd + 'T09:00';
+    if (dueTime.length !== 16) {
+      this.createHint = '未生成有效截止时间，请重新选择日期';
+      promptAction.showToast({ message: '未生成有效截止时间，请重新选择日期' });
+      return;
+    }
+
+    this.isSavingSchedule = true;
+    this.createHint = '';
     try {
-      const mm: string = this.month < 10 ? '0' + this.month.toString() : this.month.toString();
-      const dd: string = this.selectedDay < 10 ? '0' + this.selectedDay.toString() : this.selectedDay.toString();
       const item: IntelligenceItem = new IntelligenceItem();
       item.category = IntelligenceCategory.TODO;
       item.hasAction = true;
       item.actionItem = title;
-      item.summary = '日历新建日程';
-      item.dueTime = this.year.toString() + '-' + mm + '-' + dd + 'T09:00';
+      item.summary = title;
+      item.dueTime = dueTime;
       item.confidence = 1;
       item.processSource = 'rule';
       item.timestamp = Date.now();
@@ -146,12 +186,17 @@ export struct CalendarPage {
       await this.dao.insert(item);
       this.showCreate = false;
       this.newTitle = '';
-      notifyDataChanged();
       await this.loadData();
       this.rebuild();
+      notifyDataChanged();
+      promptAction.showToast({ message: '已保存本地日程（09:00）' });
       hilog.info(DOMAIN, TAG, 'schedule created on %{public}s', item.dueTime);
     } catch (error) {
       hilog.error(DOMAIN, TAG, 'create schedule failed: %{public}s', String(error));
+      this.createHint = '本地日程保存失败，请重试；原列表数据未受影响';
+      promptAction.showToast({ message: '保存失败，请稍后重试' });
+    } finally {
+      this.isSavingSchedule = false;
     }
   }
 
@@ -187,6 +232,7 @@ export struct CalendarPage {
   private rebuildAgenda(): void {
     const key: string = this.dateKey(this.year, this.month, this.selectedDay);
     const rows: AgendaRow[] = [];
+    let missingDue: number = 0;
     for (let i = 0; i < this.items.length; i++) {
       const item = this.items[i];
       const due: string = (item.dueTime ?? '').trim();
@@ -194,17 +240,22 @@ export struct CalendarPage {
       const sameCreated: boolean = t.getFullYear() === this.year && t.getMonth() + 1 === this.month &&
         t.getDate() === this.selectedDay;
       if ((due.length >= 10 && due.substring(0, 10) === key) || (due.length === 0 && sameCreated)) {
+        const hasTime: boolean = due.length >= 16;
+        if (!hasTime) {
+          missingDue = missingDue + 1;
+        }
         rows.push({
           id: item.id,
           notificationId: item.notificationId,
           title: item.actionItem.length > 0 ? item.actionItem : item.summary,
-          dueLabel: due.length >= 16 ? due.replace('T', ' ').substring(11, 16) : '全天',
+          dueLabel: hasTime ? due.replace('T', ' ').substring(11, 16) : '未设时间',
           category: item.category as string,
           color: this.categoryColor(item.category)
         });
       }
     }
     this.agenda = rows;
+    this.missingDueCount = missingDue;
   }
 
   /** 点击日程行 → 跳转条目详情（与 TodoPage.openDetail 同口径） */
@@ -233,6 +284,10 @@ export struct CalendarPage {
     }
     this.month = m;
     this.year = y;
+    const maxDay: number = new Date(y, m, 0).getDate();
+    if (this.selectedDay > maxDay) {
+      this.selectedDay = maxDay;
+    }
     this.rebuild();
   }
 
@@ -284,23 +339,27 @@ export struct CalendarPage {
   modeToggle() {
     Row({ space: 8 }) {
       Text('月视图')
-        .fontFamily(Typography.FAMILY)
+        .fontFamily(Typography.SANS_FAMILY)
         .fontSize(13)
         .fontWeight(this.viewMode === 'month' ? Weight.TITLE : Weight.BODY)
         .fontColor(this.viewMode === 'month' ? Color.White : $r('app.color.color_text_secondary'))
         .backgroundColor(this.viewMode === 'month' ? this.themeAccent : $r('app.color.color_bg_card'))
-        .padding({ left: 18, right: 18, top: 8, bottom: 8 })
+        .height(40)
+        .padding({ left: 18, right: 18 })
+        .textAlign(TextAlign.Center)
         .borderRadius(16)
         .onClick(() => {
           this.viewMode = 'month';
         })
       Text('日视图')
-        .fontFamily(Typography.FAMILY)
+        .fontFamily(Typography.SANS_FAMILY)
         .fontSize(13)
         .fontWeight(this.viewMode === 'day' ? Weight.TITLE : Weight.BODY)
         .fontColor(this.viewMode === 'day' ? Color.White : $r('app.color.color_text_secondary'))
         .backgroundColor(this.viewMode === 'day' ? this.themeAccent : $r('app.color.color_bg_card'))
-        .padding({ left: 18, right: 18, top: 8, bottom: 8 })
+        .height(40)
+        .padding({ left: 18, right: 18 })
+        .textAlign(TextAlign.Center)
         .borderRadius(16)
         .onClick(() => {
           this.viewMode = 'day';
@@ -314,21 +373,27 @@ export struct CalendarPage {
   monthHeader() {
     Row() {
       Text('‹')
+        .fontFamily(Typography.SANS_FAMILY)
         .fontSize(22)
         .fontColor(this.themeAccent)
-        .padding({ left: 12, right: 12, top: 4, bottom: 4 })
+        .width(40)
+        .height(40)
+        .textAlign(TextAlign.Center)
         .onClick(() => {
           this.changeMonth(-1);
         })
       Text(this.year + ' 年 ' + this.month + ' 月')
-        .fontFamily(Typography.FAMILY)
+        .fontFamily(Typography.SANS_FAMILY)
         .fontSize(FontSize.CARD_TITLE)
         .fontWeight(Weight.TITLE)
         .fontColor($r('app.color.color_text_primary'))
       Text('›')
+        .fontFamily(Typography.SANS_FAMILY)
         .fontSize(22)
         .fontColor(this.themeAccent)
-        .padding({ left: 12, right: 12, top: 4, bottom: 4 })
+        .width(40)
+        .height(40)
+        .textAlign(TextAlign.Center)
         .onClick(() => {
           this.changeMonth(1);
         })
@@ -338,7 +403,9 @@ export struct CalendarPage {
         .fontSize(12)
         .fontColor(this.themeAccent)
         .backgroundColor($r('app.color.color_bg_card'))
-        .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+        .height(40)
+        .padding({ left: 12, right: 12 })
+        .textAlign(TextAlign.Center)
         .borderRadius(12)
         .onClick(() => {
           const now: Date = new Date();
@@ -349,6 +416,7 @@ export struct CalendarPage {
         })
     }
     .width('100%')
+    .alignItems(VerticalAlign.Center)
   }
 
   @Builder
@@ -427,34 +495,47 @@ export struct CalendarPage {
     Column({ space: 8 }) {
       Row() {
         Text(this.month + ' 月 ' + this.selectedDay + ' 日 · 日程')
-          .fontFamily(Typography.FAMILY)
+          .fontFamily(Typography.SANS_FAMILY)
           .fontSize(14)
           .fontWeight(Weight.TITLE)
           .fontColor($r('app.color.color_text_primary'))
-        Blank()
+          .layoutWeight(1)
+          .maxLines(1)
         Text(this.agenda.length + ' 项')
           .fontFamily(Typography.SANS_FAMILY)
-          .fontSize(11)
+          .fontSize(12)
           .fontColor($r('app.color.color_text_tertiary'))
           .margin({ right: 10 })
         Text('＋ 新建')
           .fontFamily(Typography.SANS_FAMILY)
-          .fontSize(11)
+          .fontSize(12)
           .fontWeight(FontWeight.Medium)
           .fontColor(this.themeAccent)
-          .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-          .borderRadius(11)
+          .height(40)
+          .padding({ left: 10, right: 10 })
+          .textAlign(TextAlign.Center)
+          .borderRadius(12)
           .backgroundColor($r('app.color.color_tag_todo_bg'))
           .onClick(() => {
             this.newTitle = '';
+            this.createHint = '';
             this.showCreate = true;
           })
       }
       .width('100%')
+      .alignItems(VerticalAlign.Center)
+
+      if (this.missingDueCount > 0) {
+        Text('有 ' + this.missingDueCount.toString() + ' 条记录未设置截止时间，暂按创建日展示')
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(12)
+          .fontColor($r('app.color.color_text_secondary'))
+          .width('100%')
+      }
 
       if (this.agenda.length === 0) {
         Text('这一天暂无日程')
-          .fontFamily(Typography.FAMILY)
+          .fontFamily(Typography.SANS_FAMILY)
           .fontSize(12)
           .fontColor($r('app.color.color_text_tertiary'))
           .width('100%')
@@ -467,7 +548,7 @@ export struct CalendarPage {
               .height(8)
               .fill(row.color)
             Text(row.title)
-              .fontFamily(Typography.FAMILY)
+              .fontFamily(Typography.SANS_FAMILY)
               .fontSize(13)
               .fontColor($r('app.color.color_text_primary'))
               .layoutWeight(1)
@@ -480,6 +561,7 @@ export struct CalendarPage {
           }
           .width('100%')
           .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+          .constraintSize({ minHeight: 48 })
           .backgroundColor($r('app.color.color_bg_page'))
           .borderRadius(12)
           .onClick(() => {
@@ -514,33 +596,95 @@ export struct CalendarPage {
     .width('100%')
   }
 
-  /** R23：新建日程轻量弹层（标题 + 固定日期时间 + 取消/保存） */
+  /** V7 L3 新建日程弹层：只做标题（必填）+ 所选日期 + 固定 09:00 */
   @Builder
   createPanel() {
     Column() {
       Blank()
       Column({ space: 14 }) {
+        Row()
+          .width(36)
+          .height(4)
+          .borderRadius(2)
+          .backgroundColor($r('app.color.color_skeleton'))
+          .margin({ bottom: 2 })
+
         Text('新建日程')
-          .fontFamily(Typography.FAMILY)
+          .fontFamily(Typography.SANS_FAMILY)
           .fontSize(17)
           .fontWeight(Weight.TITLE)
           .fontColor($r('app.color.color_text_primary'))
           .width('100%')
-        Text(this.month + ' 月 ' + this.selectedDay + ' 日 09:00')
+
+        Text('日程标题（必填）')
           .fontFamily(Typography.SANS_FAMILY)
           .fontSize(12)
           .fontColor($r('app.color.color_text_secondary'))
           .width('100%')
-        TextInput({ text: this.newTitle, placeholder: '日程标题，例如：提交季度报名表' })
-          .fontSize(14)
-          .height(44)
+
+        TextInput({ text: this.newTitle, placeholder: '请输入日程标题' })
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(15)
+          .height(46)
           .backgroundColor($r('app.color.color_input_bg'))
           .borderRadius(12)
           .padding({ left: 14, right: 14 })
           .caretColor(getThemeAccent())
           .onChange((value: string) => {
             this.newTitle = value;
+            if (value.trim().length > 0) {
+              this.createHint = '';
+            }
           })
+
+        Column({ space: 10 }) {
+          Row() {
+            Text('日期')
+              .fontFamily(Typography.SANS_FAMILY)
+              .fontSize(13)
+              .fontColor($r('app.color.color_text_secondary'))
+              .layoutWeight(1)
+            Text(this.year + ' 年 ' + this.month + ' 月 ' + this.selectedDay + ' 日')
+              .fontFamily(Typography.SANS_FAMILY)
+              .fontSize(14)
+              .fontWeight(Weight.TITLE)
+              .fontColor($r('app.color.color_text_primary'))
+          }
+          .width('100%')
+          Row() {
+            Text('时间')
+              .fontFamily(Typography.SANS_FAMILY)
+              .fontSize(13)
+              .fontColor($r('app.color.color_text_secondary'))
+              .layoutWeight(1)
+            Text('09:00（固定）')
+              .fontFamily(Typography.SANS_FAMILY)
+              .fontSize(14)
+              .fontWeight(Weight.TITLE)
+              .fontColor($r('app.color.color_text_primary'))
+          }
+          .width('100%')
+        }
+        .width('100%')
+        .padding(12)
+        .backgroundColor($r('app.color.color_input_bg'))
+        .borderRadius(12)
+
+        if (this.createHint.length > 0) {
+          Text(this.createHint)
+            .fontFamily(Typography.SANS_FAMILY)
+            .fontSize(12)
+            .fontColor($r('app.color.color_danger'))
+            .width('100%')
+        }
+
+        Text('保存至本机日程；系统日历权限未授予时不影响本地查看，需系统提醒可在详情页授权后开启')
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(12)
+          .fontColor($r('app.color.color_text_tertiary'))
+          .width('100%')
+          .lineHeight(18)
+
         Row({ space: 12 }) {
           Text('取消')
             .fontFamily(Typography.SANS_FAMILY)
@@ -548,22 +692,26 @@ export struct CalendarPage {
             .fontColor($r('app.color.color_text_secondary'))
             .textAlign(TextAlign.Center)
             .layoutWeight(1)
-            .height(44)
-            .borderRadius(22)
+            .height(46)
+            .borderRadius(23)
             .backgroundColor($r('app.color.color_input_bg'))
             .onClick(() => {
-              this.showCreate = false;
+              if (!this.isSavingSchedule) {
+                this.showCreate = false;
+                this.createHint = '';
+              }
             })
-          Text('保存')
+          Text(this.isSavingSchedule ? '保存中…' : '保存')
             .fontFamily(Typography.SANS_FAMILY)
             .fontSize(14)
             .fontWeight(Weight.TITLE)
-            .fontColor(Color.White)
+            .fontColor(this.newTitle.trim().length > 0 && !this.isSavingSchedule
+              ? Color.White : $r('app.color.color_text_tertiary'))
             .textAlign(TextAlign.Center)
             .layoutWeight(1)
-            .height(44)
-            .borderRadius(22)
-            .backgroundColor(this.newTitle.trim().length > 0
+            .height(46)
+            .borderRadius(23)
+            .backgroundColor(this.newTitle.trim().length > 0 && !this.isSavingSchedule
               ? this.themeAccent : $r('app.color.color_disabled'))
             .onClick(() => {
               this.createSchedule();
@@ -572,40 +720,61 @@ export struct CalendarPage {
         .width('100%')
       }
       .width('100%')
+      .constraintSize({ maxWidth: 460 })
       .padding(20)
       .backgroundColor($r('app.color.color_bg_card'))
-      .borderRadius(24)
+      .borderRadius({ topLeft: 30, topRight: 30, bottomLeft: 20, bottomRight: 20 })
       .onClick(() => {
         // 吞掉点击，避免穿透到遮罩把弹层关掉
       })
     }
     .width('100%')
     .height('100%')
+    .alignItems(HorizontalAlign.Center)
     // R23：底部要抬过悬浮 Dock（56 + 24），否则「取消/保存」被胶囊盖住
     .padding({ left: 20, right: 20, bottom: Layout.TAB_BAR_HEIGHT + Layout.TAB_BAR_BOTTOM_MARGIN + 24 })
     .backgroundColor($r('app.color.color_scrim'))
     .onClick(() => {
-      this.showCreate = false;
+      if (!this.isSavingSchedule) {
+        this.showCreate = false;
+      }
     })
   }
 
-  build() {
-    Stack({ alignContent: Alignment.BottomEnd }) {
-    Navigation(this.navStack) {
-      List({ space: 12 }) {
+  @Builder
+  calendarList() {
+    List({ space: 12 }) {
+      if (!this.embedded) {
         ListItem() {
           Column({ space: 0 }) {
-            // R23：嵌入模式下宿主（ItemsPage）已让位并提供视图切换，跳过让位与返回行
-            if (!this.embedded) {
-              Row().width('100%').height(Layout.CONTENT_TOP_INSET)
-              this.backRow()
-            }
+            Row().width('100%').height(Layout.CONTENT_TOP_INSET)
+            this.backRow()
           }
           .width('100%')
         }
+      }
+      ListItem() {
+        this.modeToggle()
+      }
+      if (this.loading) {
         ListItem() {
-          this.modeToggle()
+          Column() {
+            LoadingProgress().width(32).height(32).color(this.themeAccent)
+          }
+          .width('100%')
+          .height(220)
+          .justifyContent(FlexAlign.Center)
         }
+      } else if (this.loadError) {
+        ListItem() {
+          ErrorState({
+            title: '日历加载失败',
+            subtitle: '本地日程读取失败，数据没有丢失，请点击重试',
+            actionLabel: '重试',
+            onRetry: () => { this.reloadData(); }
+          })
+        }
+      } else {
         if (this.viewMode === 'month') {
           ListItem() {
             Column({ space: 0 }) {
@@ -618,7 +787,6 @@ export struct CalendarPage {
             .backgroundColor($r('app.color.color_bg_card'))
             .borderRadius(Radius.CARD)
             .shadow(ShadowToken.hearthCard)
-            // R22-FINAL v2：左右滑动翻月（PanGesture，横向距离 40vp 阈值）
             .gesture(
               PanGesture({ direction: PanDirection.Horizontal, distance: 40 })
                 .onActionEnd((event: GestureEvent) => {
@@ -638,7 +806,6 @@ export struct CalendarPage {
             this.dayView()
           }
         }
-        // R22-FINAL v2：日视图左右滑动切换日期；月视图的当日程列表同样支持滑动翻月
         .gesture(
           PanGesture({ direction: PanDirection.Horizontal, distance: 40 })
             .onActionEnd((event: GestureEvent) => {
@@ -650,25 +817,36 @@ export struct CalendarPage {
             })
         )
       }
-      .width('100%')
-      .height('100%')
-      .padding({ left: 20, right: 20 })
-      .scrollBar(BarState.Off)
-      .edgeEffect(EdgeEffect.Spring)
-      .fadingEdge(false)
-      // R23：嵌入事项页时底部还有悬浮 Dock + 新建按钮，留白加到 168，保证日程卡能整体滚出来
-      .contentEndOffset((this.embedded ? 168 : Layout.LIST_BOTTOM_CLEARANCE) + this.bottomInset)
-      .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
     }
-    .title({ main: '日历', sub: '' })
-    .titleMode(NavigationTitleMode.Mini)
-    .hideTitleBar(true)
-    .hideBackButton(true)
-    .hideToolBar(true)
-    .mode(NavigationMode.Stack)
-    .backgroundColor($r('app.color.color_bg_page'))
     .width('100%')
     .height('100%')
+    .padding({ left: 20, right: 20 })
+    .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
+    .fadingEdge(false)
+    .contentEndOffset((this.embedded ? 168 : Layout.LIST_BOTTOM_CLEARANCE) + this.bottomInset)
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.BottomEnd }) {
+      if (this.embedded) {
+        // 嵌入 ItemsPage 时不再包一层 Navigation：宿主已有 Navigation，且全屏仅保留这一条 List 滚动体
+        this.calendarList()
+      } else {
+        Navigation(this.navStack) {
+          this.calendarList()
+        }
+        .title({ main: '日历', sub: '' })
+        .titleMode(NavigationTitleMode.Mini)
+        .hideTitleBar(true)
+        .hideBackButton(true)
+        .hideToolBar(true)
+        .mode(NavigationMode.Stack)
+        .backgroundColor($r('app.color.color_bg_page'))
+        .width('100%')
+        .height('100%')
+      }
 
       if (this.showCreate) {
         this.createPanel()
