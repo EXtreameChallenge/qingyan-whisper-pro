@@ -7,6 +7,25 @@ entry/build/
 *.har
 *.app
 
+# 本地辅助资产区（统一放 _workspace/，不入开源仓）
+/_workspace/
+# 本地交接文件（含本机路径与私有验收路径，不入公开仓）
+/HANDOFF.md
+# 防回流保护：根目录同名临时产物若被工具重新生成也不入库
+/.dumate/
+/.workbuddy/
+/.agent-collaboration/
+/.dumate-task-results-*/
+/hifi/
+/v7_hifi_delivery/
+/dist/
+/*_aux/
+server/reports/
+server/data/
+*.db
+*.db-shm
+*.db-wal
+
 # 依赖
 oh_modules/
 node_modules/
