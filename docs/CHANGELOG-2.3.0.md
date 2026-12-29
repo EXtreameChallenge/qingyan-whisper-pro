@@ -2,7 +2,7 @@
 
 - 版本：2.2.0（2200000）→ **2.3.0（2300000）**
 - 分支：`feat/huawei-account-login`（自 `feat/v2.2.0-optimization` 提交 `abdd947` 切出；2.2.0 分支与 `main` 均未改动）
-- 研究依据：`.workbuddy\research-1217c\R7-huawei-account-kit.md`（35 条官方链接逐条标注核实状态）
+- 研究依据：`_workspace/.workbuddy\research-1217c\R7-huawei-account-kit.md`（35 条官方链接逐条标注核实状态）
 
 ## 一、功能
 
@@ -49,7 +49,7 @@
 
 ## 三、验证状态
 
-- **BUILD PASS**：`hvigorw assembleHap --mode module -p product=default -p buildMode=debug --no-daemon`，日志 `.workbuddy\build-230-1.log`，BUILD SUCCESSFUL in 31 s 729 ms；未签名调试 HAP `entry\build\default\outputs\default\entry-default-unsigned.hap` 7,769,712 B，SHA-256 `D629C8BA2EDB3CB4B0B0D73D14E4AE7E2F18A893FF4EE095D911AE9CA8EE95C5`；
+- **BUILD PASS**：`hvigorw assembleHap --mode module -p product=default -p buildMode=debug --no-daemon`，日志 `_workspace/.workbuddy\build-230-1.log`，BUILD SUCCESSFUL in 31 s 729 ms；未签名调试 HAP `entry\build\default\outputs\default\entry-default-unsigned.hap` 7,769,712 B，SHA-256 `D629C8BA2EDB3CB4B0B0D73D14E4AE7E2F18A893FF4EE095D911AE9CA8EE95C5`；
 - 编译后 `module.json` 已核对含 `client_id`、`ohos.permission.INTERNET`、`ohos.permission.GET_NETWORK_INFO`；
 - **RUNTIME PASS：NOT VERIFIED**（无真机/模拟器；未做按钮拉起、UnionID 返回、退出/注销链路实测）。
 
@@ -98,10 +98,10 @@
 
 ### 5.4 验证证据（2.3.0 收口）
 
-- **BUILD PASS**：`hvigorw assembleHap --mode module -p product=default -p buildMode=debug --no-daemon` → `BUILD SUCCESSFUL in 23 s 809 ms`，exit 0，日志 `.workbuddy\build-230-3.log`；
+- **BUILD PASS**：`hvigorw assembleHap --mode module -p product=default -p buildMode=debug --no-daemon` → `BUILD SUCCESSFUL in 23 s 809 ms`，exit 0，日志 `_workspace/.workbuddy\build-230-3.log`；
 - 未签名调试 HAP：`entry\build\default\outputs\default\entry-default-unsigned.hap`，7,809,084 B，SHA-256 `4BD06B1366633EBD3490F0B58A6B2767377473982FE412CFB701AF5F91605C76`；
 - 编译产物 `entry\build\default\intermediates\res\default\module.json`：versionName 2.3.0 / versionCode 2300000；权限 `INTERNET`、`GET_NETWORK_INFO`、`VIBRATE`、`ACCESS_BIOMETRIC`、`MICROPHONE`、`PUBLISH_AGENT_REMINDER`、`READ_CALENDAR`、`WRITE_CALENDAR`；metadata `ohos.arkui.UIMaterial.state=enable`、`client_id=PLACEHOLDER_HUAWEI_CLIENT_ID`；
-- **自测 PASS**：`node scripts/selftest/run-message-split-test.mjs` → `PASS 44 assertions` / `ALL ASSERTIONS PASSED`，exit 0，日志 `.workbuddy\selftest-split-230.log`；
+- **自测 PASS**：`node scripts/selftest/run-message-split-test.mjs` → `PASS 44 assertions` / `ALL ASSERTIONS PASSED`，exit 0，日志 `_workspace/.workbuddy\selftest-split-230.log`；
 - **RUNTIME NOT VERIFIED**：`hdc list targets` → `[Empty]`，无模拟器/真机进程（2026-12-18 重试）；所有运行期效果未实测。
 
 ### 5.5 剩余边界（不阻塞收口）

@@ -24,14 +24,14 @@
 ## 二、证据
 
 - 构建：`hvigorw assembleHap --mode module -p product=default -p buildMode=debug --no-daemon`
-  - 日志：`.workbuddy/build-220-4-noshake.log` → `BUILD SUCCESSFUL in 27 s 952 ms`（最终版：删摇一摇+ACCELEROMETER 后）；前序：`.workbuddy/build-220-3.log`（含 MessageSplitter 纯多行修复）、`.workbuddy/build-220-2.log`（首次成功）、`.workbuddy/build-220-1.log`（失败：ReminderService 两处未类型化字面量，已修）
+  - 日志：`_workspace/.workbuddy/build-220-4-noshake.log` → `BUILD SUCCESSFUL in 27 s 952 ms`（最终版：删摇一摇+ACCELEROMETER 后）；前序：`_workspace/.workbuddy/build-220-3.log`（含 MessageSplitter 纯多行修复）、`_workspace/.workbuddy/build-220-2.log`（首次成功）、`_workspace/.workbuddy/build-220-1.log`（失败：ReminderService 两处未类型化字面量，已修）
   - 产物：`entry/build/default/outputs/default/entry-default-unsigned.hap`（7,696,964 字节，未签名，SHA-256 `63521B694762929BA024FE5B0611692B3BED7EA23BC428C1483CAF3D6520ABE5`）
 - 纯函数自测：
-  - `MessageSplitter`：`.workbuddy/design-1217/selftest/test-split.mts` 8 组样例（头部解析、纯多行每行一条、项目符号剥离、续行追加）通过
-  - `SmartRefiner`/`EntityExtractor`：`.workbuddy/design-1217/w2-refine-replica.mjs` 5 组样例通过
-- 调研：`.workbuddy/research-1217/R1-ui-material-theme.md`、`R2-xiaoyi-triggers.md`、`R3-reminder-account-parse.md`
-- 设计与实现报告：`.workbuddy/design-1217/DESIGN-pro-optimization.md`、`W1~W5-*-report.md`
-- 独立审查：`.agent-collaboration/reviews/pro-2200-independent-review.md`
+  - `MessageSplitter`：`_workspace/.workbuddy/design-1217/selftest/test-split.mts` 8 组样例（头部解析、纯多行每行一条、项目符号剥离、续行追加）通过
+  - `SmartRefiner`/`EntityExtractor`：`_workspace/.workbuddy/design-1217/w2-refine-replica.mjs` 5 组样例通过
+- 调研：`_workspace/.workbuddy/research-1217/R1-ui-material-theme.md`、`R2-xiaoyi-triggers.md`、`R3-reminder-account-parse.md`
+- 设计与实现报告：`_workspace/.workbuddy/design-1217/DESIGN-pro-optimization.md`、`W1~W5-*-report.md`
+- 独立审查：`_workspace/.agent-collaboration/reviews/pro-2200-independent-review.md`
 
 ## 三、NOT VERIFIED（无模拟器/真机连接，`hdc list targets` 为空）
 

@@ -13,10 +13,10 @@
 | 阶段 | 目标 | 串/并行 | 客观门禁（必须全部满足） |
 |---|---|---|---|
 | P0 | 本计划落盘 | 串行 | `docs/PLAN-2.3.0-CLOSURE.md` 存在且含阶段/文件/门禁/证据 |
-| P1 | 2.2.0 CONDITIONAL 5 项修复 + 2.3.0 合规收口 | 串行（同一批源码文件互相耦合） | ① 5 项各有代码落点 + 文档口径；② `hvigorw assembleHap` BUILD SUCCESSFUL（exit 0，日志 `.workbuddy\build-230-*.log`）；③ 编译产物 `module.json`/`module.json5` 权限与 client_id 占位核对通过 |
+| P1 | 2.2.0 CONDITIONAL 5 项修复 + 2.3.0 合规收口 | 串行（同一批源码文件互相耦合） | ① 5 项各有代码落点 + 文档口径；② `hvigorw assembleHap` BUILD SUCCESSFUL（exit 0，日志 `_workspace/.workbuddy\build-230-*.log`）；③ 编译产物 `module.json`/`module.json5` 权限与 client_id 占位核对通过 |
 | P2 | 构建 / 纯函数断言自测 / 运行时尝试 | 串行 | ① 构建日志 0 ERROR；② Node 断言测试 exit 0 并落日志；③ hdc `list targets` 结果如实记录（无设备 → RUNTIME NOT VERIFIED） |
 | P3 | 鸿蒙7 P0/P1 特性审计 + 手表方案映射 + 合规/用户操作清单 | 并行（文档互不覆盖） | ① `docs/HARMONYOS7-FEATURES-2.3.0.md`（逐项：已实现/未实现/个人开发者可行性/证据路径）；② 手表方案映射入 CHANGELOG；③ `docs/USER-ACTIONS-2.3.0.md` 需用户本人操作清单；④ 隐私政策 v1.1、README/AGENTS 与实现一致 |
-| P4 | 发布分支合并 + 最终总检查 | 串行 | ① `release/2.3.0` 分支存在且 = 收口提交；② `main` fast-forward 到收口提交并推 `gh`；③ `feat/v2.2.0-optimization` 仍为 `abdd947`；④ 标准版 `git status --short` 无 ` M` 改动；⑤ 最终总检查报告落盘 `.agent-collaboration/reports/pro-2300-closure-report.md` |
+| P4 | 发布分支合并 + 最终总检查 | 串行 | ① `release/2.3.0` 分支存在且 = 收口提交；② `main` fast-forward 到收口提交并推 `gh`；③ `feat/v2.2.0-optimization` 仍为 `abdd947`；④ 标准版 `git status --short` 无 ` M` 改动；⑤ 最终总检查报告落盘 `_workspace/.agent-collaboration/reports/pro-2300-closure-report.md` |
 
 ---
 
@@ -77,13 +77,13 @@
 - 版本 2.3.0 / 2300000（已改）；本轮完成后统一收口提交 → 建 `release/2.3.0` → `main` fast-forward 到该提交 → 推 `gh`（feat 分支 + release + main）；`feat/v2.2.0-optimization` 保持 `abdd947` 不动；标准版仓库不改。
 
 ### F 验收证据清单
-1. 构建日志 `.workbuddy\build-230-2.log`（及后续失败迭代日志）BUILD SUCCESSFUL；
+1. 构建日志 `_workspace/.workbuddy\build-230-2.log`（及后续失败迭代日志）BUILD SUCCESSFUL；
 2. HAP 大小 + SHA-256；
 3. 编译产物 `module.json` 权限/client_id 核对；
-4. Node 断言自测 `scripts/selftest/run-message-split-test.mjs` exit 0 + 日志 `.workbuddy\selftest-*.log`；
+4. Node 断言自测 `scripts/selftest/run-message-split-test.mjs` exit 0 + 日志 `_workspace/.workbuddy\selftest-*.log`；
 5. `hdc list targets` 输出（预期为空 → 运行时 NOT VERIFIED）；
 6. `git log`/`git branch --show-current`/`git ls-remote gh` 输出；
-7. 独立复核清单与最终总检查报告 `.agent-collaboration/reports/pro-2300-closure-report.md`。
+7. 独立复核清单与最终总检查报告 `_workspace/.agent-collaboration/reports/pro-2300-closure-report.md`。
 
 ### G 需用户本人操作（不阻塞代码收口）
 见 `docs/USER-ACTIONS-2.3.0.md`：AGC 创建同包名应用、SHA-256 指纹配置、替换 `client_id`、AGC 隐私声明/权限一致配置、备案口径确认、真机安装验证（含华为账号登录授权页验证码）。

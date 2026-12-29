@@ -30,4 +30,4 @@
 ## 仍待用户/环境验证
 
 - `module.json5` 的 `client_id` 仍为 `PLACEHOLDER_HUAWEI_CLIENT_ID`；华为账号真实登录需用户在 AGC 创建同包名应用、登记签名 SHA-256 指纹并替换 Client ID。
-- 运行期验证状态见 `.agent-collaboration/reports/pro-231-release-report.md`。
+- 运行期验证状态见 `_workspace/.agent-collaboration/reports/pro-231-release-report.md`。

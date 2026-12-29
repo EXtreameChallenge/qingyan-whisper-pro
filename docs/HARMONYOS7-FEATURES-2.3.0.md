@@ -46,4 +46,4 @@
 - App Linking：需 AGC 域名 + `applinking.json` + 签名指纹 → 列用户操作。
 - 全量无障碍标注：仅确认 `SymbolGlyph` 与核心空态/错误态已有语义；逐页 `accessibilityText` 未全量补齐 → P1 遗留。
 - 运行期验证：`hdc list targets` 输出 `[Empty]`（2026-12-18 重试），无模拟器/真机 → 所有运行时效果 **NOT VERIFIED**。
-- 构建证据：`.workbuddy\build-230-3.log`（BUILD SUCCESSFUL，exit 0），HAP 7,809,084 B，SHA-256 `4BD06B1366633EBD3490F0B58A6B2767377473982FE412CFB701AF5F91605C76`。
+- 构建证据：`_workspace/.workbuddy\build-230-3.log`（BUILD SUCCESSFUL，exit 0），HAP 7,809,084 B，SHA-256 `4BD06B1366633EBD3490F0B58A6B2767377473982FE412CFB701AF5F91605C76`。
