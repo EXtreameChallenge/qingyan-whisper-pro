@@ -1,0 +1,1593 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Whisper Pro · 界面改版 V5 · 空间光感</title>
+<link rel="preconnect" href="https://miaoda.feishu.cn" crossorigin>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap">
+<style>
+:root{
+  --ui:"Inter","Noto Sans SC",-apple-system,BlinkMacSystemFont,"HarmonyOS Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  --board-bg:#E7E7EC; --board-ink:#14151A; --board-ink2:#666975; --board-line:rgba(20,21,30,.10); --board-card:rgba(255,255,255,.86);
+  --cat-blue:#2F7CF6; --cat-cyan:#0D9BA8; --cat-green:#1FA36B; --cat-amber:#E39408;
+  --cat-orange:#E75E24; --cat-red:#E5484D; --cat-pink:#D94897; --cat-violet:#7257E8;
+  --noise:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.055'/%3E%3C/svg%3E");
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{min-height:100%}
+body{font-family:var(--ui);background:var(--board-bg);color:var(--board-ink);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;font-feature-settings:"cv11","ss01";transition:background .25s ease}
+body[data-mode="dark"]{
+  --board-bg:#0B0C11; --board-ink:#F2F3F7; --board-ink2:#9C9FAD; --board-line:rgba(255,255,255,.10); --board-card:rgba(24,25,32,.86);
+  --cat-blue:#6FA6FF; --cat-cyan:#4ED0DB; --cat-green:#5CD69B; --cat-amber:#F4BE55;
+  --cat-orange:#FF8F5E; --cat-red:#FF7D82; --cat-pink:#F58AC2; --cat-violet:#A996FF;
+}
+button{font-family:inherit;color:inherit}
+.grow{flex:1;min-width:0}
+.ic{width:1em;height:1em;display:block;flex:none}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum","cv11"}
+
+/* ================= 看板外壳 ================= */
+.board-top{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;padding:20px 36px 0}
+.board-brand{display:flex;align-items:center;gap:12px}
+.board-mark{width:34px;height:34px;border-radius:11px;background:linear-gradient(150deg,#9B82FF,#5A3CD6 52%,#35208F);color:#fff;display:grid;place-items:center;font-size:15px;font-weight:700;letter-spacing:-.5px;flex:none;box-shadow:0 6px 14px -6px rgba(90,60,214,.6),inset 0 1px 0 rgba(255,255,255,.45)}
+.board-title{font-size:15.5px;font-weight:650;letter-spacing:-.2px}
+.board-sub{font-size:12px;color:var(--board-ink2);margin-top:2px}
+.board-ctl{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.ctl-group{display:flex;align-items:center;gap:8px}
+.ctl-label{font-size:11.5px;color:var(--board-ink2)}
+.seg{display:inline-flex;background:rgba(20,21,30,.06);border-radius:999px;padding:3px;border:1px solid rgba(255,255,255,.4)}
+body[data-mode="dark"] .seg{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.06)}
+.seg button{border:0;background:transparent;font-size:12px;font-weight:550;color:var(--board-ink2);padding:5px 12px;border-radius:999px;cursor:pointer;line-height:1.25;transition:background .15s,color .15s,box-shadow .15s}
+.seg button.on{background:var(--board-card);color:var(--board-ink);box-shadow:0 1px 3px rgba(0,0,0,.12),inset 0 1px 0 rgba(255,255,255,.7)}
+body[data-mode="dark"] .seg button.on{box-shadow:0 1px 3px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.12)}
+#themeSwatches{display:flex;gap:6px;align-items:center}
+.sw{width:21px;height:21px;border-radius:50%;border:0;cursor:pointer;padding:0;position:relative;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 2px 5px -2px rgba(10,12,24,.35)}
+.sw.on{box-shadow:0 0 0 2px var(--board-bg),0 0 0 3.5px var(--board-ink),inset 0 1px 0 rgba(255,255,255,.45)}
+.theme-name{font-size:12px;font-weight:600;margin-left:5px;min-width:48px;color:var(--board-ink)}
+.screen-row{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:14px 36px 0}
+.screen-tabs{display:flex;gap:2px;flex-wrap:wrap}
+.tab{border:0;background:transparent;font-size:13px;font-weight:550;color:var(--board-ink2);padding:8px 13px;border-radius:999px;cursor:pointer;transition:background .15s,color .15s}
+.tab:hover{color:var(--board-ink)}
+.tab.on{background:var(--board-ink);color:var(--board-bg)}
+.state-ctl{display:flex;align-items:center;gap:8px}
+.state-ctl.hide{visibility:hidden}
+.stage{display:flex;align-items:flex-start;justify-content:center;gap:48px;padding:26px 36px 56px;min-height:calc(100vh - 146px);flex-wrap:wrap;position:relative}
+.stage > #deviceMount{flex:none}
+body[data-screen="spec"] .stage{display:block;padding:18px 36px 90px}
+body[data-screen="spec"] #deviceMount,body[data-screen="spec"] .notes{display:none}
+#specMount{display:none;max-width:1180px;margin:0 auto}
+body[data-screen="spec"] #specMount{display:block}
+
+/* ================= 设备壳 ================= */
+.device.phone{width:410px;height:864px;padding:10px;border-radius:58px;background:linear-gradient(160deg,#18191F,#07070A 38%,#0A0A0D);box-shadow:0 0 0 1px rgba(255,255,255,.07) inset,0 44px 80px -30px rgba(12,14,30,.5),0 14px 30px -10px rgba(12,14,30,.24),0 2px 4px rgba(12,14,30,.2);position:relative}
+.device.phone .screen{width:100%;height:100%;border-radius:48px;background-color:var(--bg);overflow:hidden;position:relative;display:flex;flex-direction:column;color:var(--ink);font-size:15px;line-height:1.45;isolation:isolate}
+.device.tablet{width:1088px;height:720px;padding:10px;border-radius:40px;background:linear-gradient(160deg,#18191F,#07070A 38%,#0A0A0D);box-shadow:0 0 0 1px rgba(255,255,255,.07) inset,0 44px 80px -30px rgba(12,14,30,.5),0 14px 30px -10px rgba(12,14,30,.24),0 2px 4px rgba(12,14,30,.2);position:relative;margin-top:14px}
+.device.tablet .screen{width:100%;height:100%;border-radius:30px;background-color:var(--bg);overflow:hidden;display:flex;flex-direction:column;color:var(--ink);font-size:15px;line-height:1.45;transition:background .2s ease;position:relative;isolation:isolate}
+#deviceMount .device.phone .screen, #deviceMount .device.tablet .screen{
+  background-image:
+    radial-gradient(95% 62% at 10% -8%, var(--glow-a), transparent 60%),
+    radial-gradient(70% 54% at 102% 4%, var(--glow-b), transparent 62%),
+    radial-gradient(95% 64% at 50% 112%, var(--glow-c), transparent 64%),
+    var(--noise);
+  background-repeat:no-repeat,no-repeat,no-repeat,repeat;
+}
+.tablet-wrap{width:958px;height:650px;position:relative}
+.tablet-wrap .device.tablet{position:absolute;left:0;top:0;transform:scale(.88);transform-origin:top left;margin-top:14px}
+.sbar{flex:none;height:46px;display:flex;align-items:center;justify-content:space-between;padding:8px 30px 0 34px;font-size:14.5px;font-weight:650;letter-spacing:-.1px;color:var(--ink);position:relative;z-index:2}
+.device.tablet .sbar{height:34px;padding:5px 24px 0 26px;font-size:12.5px}
+.sb-r{display:flex;align-items:center;gap:5.5px}
+.sig{display:flex;align-items:flex-end;gap:1.6px;height:10.5px}
+.sig i{width:2.6px;border-radius:1px;background:currentColor}
+.sig i:nth-child(1){height:4px}.sig i:nth-child(2){height:6px}.sig i:nth-child(3){height:8.5px}.sig i:nth-child(4){height:11px}
+.sb-net{font-size:10px;font-weight:700;letter-spacing:.2px}
+.battery{width:24px;height:12px;border:1.4px solid currentColor;border-radius:3.5px;padding:1.6px;display:block;opacity:.9}
+.battery b{display:block;height:100%;width:74%;background:currentColor;border-radius:1.4px}
+
+/* ================= 基础配件 ================= */
+.glass{background:var(--glass);border:1px solid var(--glass-border);box-shadow:var(--shadow-sm),inset 0 1px 0 var(--glass-hi);-webkit-backdrop-filter:blur(22px) saturate(170%);backdrop-filter:blur(22px) saturate(170%)}
+.sheet{background:var(--sheet);border-radius:26px;border:1px solid var(--card-border);box-shadow:var(--shadow-sm);-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%)}
+.card{background:var(--sheet);border-radius:26px;border:1px solid var(--card-border);box-shadow:var(--shadow-sm);padding:17px 16px 15px;margin-top:12px;-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%)}
+.card-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:13px}
+.card-t{font-size:16px;font-weight:650;letter-spacing:-.2px}
+.card-s{font-size:12px;color:var(--ink3);margin-top:2px}
+.sec-head{display:flex;align-items:baseline;justify-content:space-between;margin:22px 4px 10px}
+.sec-head > span:first-child{font-size:18.5px;font-weight:700;letter-spacing:-.35px}
+.sec-more{font-size:12px;color:var(--ink3);font-weight:500}
+.sec-title{font-size:12.5px;font-weight:600;color:var(--ink2);margin:20px 6px 8px;letter-spacing:.1px}
+.chev{width:16px;height:16px;color:var(--ink3);opacity:.75;flex:none}
+.ic-16{width:16px;height:16px}.ic-18{width:18px;height:18px}.ic-20{width:20px;height:20px}
+
+/* 图标块：分类色只做「柔光染底」，保留颜色丰富度但不刺眼 */
+.tile{--c:var(--cat-blue);width:38px;height:38px;border-radius:12.5px;display:grid;place-items:center;flex:none;color:var(--c);
+  background:linear-gradient(158deg,color-mix(in srgb,var(--c) 19%,transparent),color-mix(in srgb,var(--c) 9%,transparent));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.42),inset 0 0 0 .5px color-mix(in srgb,var(--c) 24%,transparent)}
+.tile .ic{width:19px;height:19px}
+.tile.s28{width:28px;height:28px;border-radius:9px}.tile.s28 .ic{width:15px;height:15px}
+.tile.s30{width:30px;height:30px;border-radius:9.5px}.tile.s30 .ic{width:16px;height:16px}
+.tile.s32{width:32px;height:32px;border-radius:10.5px}.tile.s32 .ic{width:17px;height:17px}
+.tile.s34{width:34px;height:34px;border-radius:11px}.tile.s34 .ic{width:17.5px;height:17.5px}
+.tile.s42{width:42px;height:42px;border-radius:14px}.tile.s42 .ic{width:21px;height:21px}
+.tile.s48{width:48px;height:48px;border-radius:16px}.tile.s48 .ic{width:24px;height:24px}
+.tile.s54{width:54px;height:54px;border-radius:18px}.tile.s54 .ic{width:27px;height:27px}
+.tile.solid{color:#fff;background:linear-gradient(156deg,color-mix(in srgb,var(--c) 78%,#fff) 0%,var(--c) 52%,color-mix(in srgb,var(--c) 76%,#000) 100%);
+  box-shadow:0 6px 14px -5px color-mix(in srgb,var(--c) 58%,transparent),inset 0 1px 0 rgba(255,255,255,.48),inset 0 -1px 0 rgba(0,0,0,.16)}
+.tile.blue{--c:var(--cat-blue)}.tile.cyan{--c:var(--cat-cyan)}.tile.green{--c:var(--cat-green)}.tile.amber{--c:var(--cat-amber)}
+.tile.orange{--c:var(--cat-orange)}.tile.red{--c:var(--cat-red)}.tile.pink{--c:var(--cat-pink)}.tile.violet{--c:var(--cat-violet)}
+
+/* 液体主色面：同色系渐变 + 高光 + 玻璃球，替代纯色大块 */
+.liquid{position:relative;overflow:hidden;color:#fff;background:linear-gradient(148deg,var(--accent-hi) 0%,var(--accent) 46%,var(--accent-deep) 114%);
+  box-shadow:0 22px 40px -20px var(--accent-glow),0 4px 10px -4px rgba(12,14,28,.24),inset 0 1px 0 rgba(255,255,255,.42),inset 0 -1px 0 rgba(0,0,0,.18)}
+.liquid:before{content:"";position:absolute;inset:0;pointer-events:none;background:
+  radial-gradient(72% 92% at 12% 2%,rgba(255,255,255,.36),transparent 58%),
+  linear-gradient(116deg,transparent 40%,rgba(255,255,255,.11) 48%,transparent 57%)}
+.liquid .orb{position:absolute;right:-44px;top:-56px;width:190px;height:190px;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.46),rgba(255,255,255,.1) 44%,rgba(255,255,255,.02) 67%,transparent 72%);
+  border:1px solid rgba(255,255,255,.3);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 -20px 32px -12px rgba(0,0,0,.22),0 14px 32px -14px rgba(0,0,0,.28)}
+.liquid .orb.small{width:74px;height:74px;right:86px;top:auto;bottom:-28px;opacity:.72}
+.liquid > *{position:relative;z-index:1}
+.gchip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:999px;font-size:11.5px;font-weight:600;color:#fff;background:rgba(255,255,255,.17);border:1px solid rgba(255,255,255,.26);box-shadow:inset 0 1px 0 rgba(255,255,255,.28);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.gchip .ic{width:13px;height:13px}
+
+.btn{height:44px;border-radius:22px;padding:0 18px;border:0;font-size:14px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;white-space:nowrap}
+.btn .ic{width:17px;height:17px}
+.btn.solid{background:linear-gradient(155deg,var(--accent-hi),var(--accent) 52%,var(--accent-deep));color:#fff;box-shadow:0 10px 20px -10px var(--accent-glow),inset 0 1px 0 rgba(255,255,255,.38)}
+.btn.soft{background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent-ink);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--accent) 22%,transparent),inset 0 1px 0 rgba(255,255,255,.4)}
+.btn.ghost{background:var(--glass);color:var(--ink);border:1px solid var(--glass-border);box-shadow:var(--shadow-sm),inset 0 1px 0 var(--glass-hi)}
+.btn.sm{height:38px;font-size:13px;padding:0 15px}
+.pill-btn{height:34px;padding:0 16px;border-radius:17px;border:0;background:linear-gradient(155deg,var(--accent-hi),var(--accent) 52%,var(--accent-deep));color:#fff;font-size:12.5px;font-weight:650;box-shadow:0 8px 16px -8px var(--accent-glow),inset 0 1px 0 rgba(255,255,255,.36);cursor:pointer;flex:none}
+
+/* ================= 手机通用 ================= */
+.scroll{flex:1;min-height:0;overflow-y:auto;padding:2px 18px 108px;scrollbar-width:none;position:relative;z-index:1}
+.scroll::-webkit-scrollbar{display:none}
+.page-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:6px 4px 14px}
+.h1{font-size:30px;font-weight:700;letter-spacing:-1px;line-height:1.14}
+.sub{font-size:12.5px;color:var(--ink3);margin-top:5px;font-weight:500}
+.top-actions{display:flex;gap:8px;align-items:center}
+.iconbtn{width:38px;height:38px;border-radius:50%;border:1px solid var(--glass-border);background:var(--glass);color:var(--ink);display:grid;place-items:center;cursor:pointer;flex:none;box-shadow:var(--shadow-sm),inset 0 1px 0 var(--glass-hi);-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%)}
+.iconbtn .ic{width:18.5px;height:18.5px}
+.iconbtn.solid{background:linear-gradient(155deg,var(--accent-hi),var(--accent) 52%,var(--accent-deep));color:#fff;border-color:transparent;box-shadow:0 8px 18px -8px var(--accent-glow),inset 0 1px 0 rgba(255,255,255,.4)}
+.iconbtn.solid .ic{width:19px;height:19px}
+
+.tabbar{position:absolute;left:14px;right:14px;bottom:22px;height:60px;z-index:30;display:flex;align-items:center;gap:2px;padding:5px;border-radius:30px;background:var(--glass-strong);border:1px solid var(--glass-border);box-shadow:var(--shadow-glass);-webkit-backdrop-filter:blur(28px) saturate(190%);backdrop-filter:blur(28px) saturate(190%)}
+.tabbar .ti{flex:1;height:50px;border-radius:25px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--ink3);font-size:10px;font-weight:600;letter-spacing:.1px}
+.tabbar .ti .ic{width:21px;height:21px}
+.tabbar .ti.on{color:var(--accent-ink);background:var(--tab-on);box-shadow:var(--tab-on-shadow)}
+.home-ind{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);width:126px;height:4.5px;border-radius:3px;background:var(--ink);opacity:.26;z-index:31;pointer-events:none}
+
+/* 空状态 */
+.empty{display:flex;flex-direction:column;align-items:center;text-align:center;padding:46px 24px 10px}
+.empty-art{width:94px;height:94px;border-radius:31px;display:grid;place-items:center;position:relative;color:var(--accent-ink);
+  background:linear-gradient(155deg,color-mix(in srgb,var(--accent) 20%,var(--sheet)),color-mix(in srgb,var(--accent) 7%,var(--sheet)));
+  box-shadow:0 18px 34px -18px var(--accent-glow),inset 0 1px 0 rgba(255,255,255,.7),inset 0 0 0 .5px color-mix(in srgb,var(--accent) 22%,transparent)}
+.empty-art .ic{width:40px;height:40px}
+.empty-art:before,.empty-art:after{content:"";position:absolute;border-radius:50%;border:1px solid color-mix(in srgb,var(--accent) 20%,transparent);pointer-events:none}
+.empty-art:before{inset:-12px}
+.empty-art:after{inset:-24px;opacity:.55}
+.empty h3{font-size:17.5px;font-weight:650;margin-top:28px;letter-spacing:-.2px}
+.empty p{font-size:13px;color:var(--ink3);margin-top:6px;line-height:1.62;max-width:238px}
+.empty .btn{margin-top:18px}
+
+/* ================= 首页 ================= */
+.focus{border-radius:32px;padding:20px 20px 18px}
+.focus-top{display:flex;align-items:center;justify-content:space-between}
+.focus-more{width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.22);display:grid;place-items:center;box-shadow:inset 0 1px 0 rgba(255,255,255,.24);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.focus-more .ic{width:15px;height:15px}
+.focus-title{margin-top:15px;font-size:21.5px;font-weight:650;line-height:1.36;letter-spacing:-.25px;max-width:300px;text-wrap:balance}
+.focus-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px;font-size:12px;color:rgba(255,255,255,.82)}
+.focus-link{display:inline-flex;align-items:center;gap:4px;height:34px;padding:0 13px 0 14px;border-radius:17px;color:#fff;font-size:12.5px;font-weight:600;white-space:nowrap;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.26);box-shadow:inset 0 1px 0 rgba(255,255,255,.28);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.focus-link .ic{width:13px;height:13px}
+
+.cmd-card{margin-top:12px;overflow:hidden}
+.cmd-import{display:flex;align-items:center;gap:12px;padding:14px 14px 13px 15px}
+.row-t{font-size:15px;font-weight:600;letter-spacing:-.1px}
+.row-s{font-size:12px;color:var(--ink3);margin-top:2px}
+.cmd-stats{display:flex;margin:0 15px;padding:11px 0 12px;border-top:1px solid var(--line)}
+.stat{flex:1;text-align:center;position:relative}
+.stat + .stat:before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:1px;background:var(--line)}
+.stat b{display:block;font-size:21px;font-weight:700;letter-spacing:-.5px;line-height:1.2}
+.stat span{font-size:11.5px;color:var(--ink3);font-weight:500}
+
+.chipbar{display:flex;gap:8px;padding:0 0 10px;overflow:hidden}
+.fchip{height:32px;border:1px solid var(--glass-border);background:var(--glass);color:var(--ink2);font-size:12px;font-weight:600;padding:0 13px;border-radius:16px;white-space:nowrap;flex:none;cursor:pointer;box-shadow:var(--shadow-sm),inset 0 1px 0 var(--glass-hi);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.fchip.on{background:var(--ink);color:var(--bg);border-color:transparent;box-shadow:var(--shadow-sm)}
+
+.irow{display:flex;gap:12px;padding:14px 15px 14px 14px;align-items:flex-start;position:relative}
+.irow + .irow:before{content:"";position:absolute;left:64px;right:0;top:0;height:1px;background:var(--line)}
+.irow-t{font-size:15px;font-weight:600;letter-spacing:-.1px;line-height:1.42}
+.irow-p{font-size:12.5px;color:var(--ink2);line-height:1.58;margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.irow-m{display:flex;gap:7px;align-items:center;font-size:11.5px;color:var(--ink3);margin-top:8px}
+.tag-dot{width:5px;height:5px;border-radius:50%;background:var(--c);flex:none}
+.tag-col{color:var(--c);font-weight:650}
+
+/* 首页·今天要做 小卡 */
+.htask{display:flex;align-items:center;gap:11px;padding:11px 15px;position:relative}
+.htask + .htask:before{content:"";position:absolute;left:52px;right:0;top:0;height:1px;background:var(--line)}
+.htick{width:21px;height:21px;border-radius:50%;border:1.7px solid var(--ink3);flex:none;display:grid;place-items:center;color:#fff;opacity:.9}
+.htick .ic{width:12px;height:12px}
+.htask-t{font-size:14.5px;font-weight:600;letter-spacing:-.1px;line-height:1.35}
+.htask-m{font-size:11.5px;color:var(--ink3);margin-top:2px;display:flex;gap:6px;align-items:center}
+.hcard-foot{display:flex;align-items:center;justify-content:space-between;padding:11px 15px 12px;border-top:1px solid var(--line);font-size:12.5px;font-weight:600;color:var(--accent-ink)}
+.hcard-foot .ic{width:14px;height:14px}
+
+/* ================= 待办 ================= */
+.week{display:flex;gap:4px;background:var(--sheet);border:1px solid var(--card-border);box-shadow:var(--shadow-sm);border-radius:24px;padding:6px;margin:0 0 14px;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.wday{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 7px;border-radius:18px;font-size:10.5px;font-weight:500;color:var(--ink3)}
+.wday b{font-size:16px;font-weight:650;color:var(--ink);line-height:1.2;letter-spacing:-.2px}
+.wday.on{background:linear-gradient(155deg,var(--accent-hi),var(--accent) 52%,var(--accent-deep));color:rgba(255,255,255,.85);box-shadow:0 9px 18px -9px var(--accent-glow),inset 0 1px 0 rgba(255,255,255,.38)}
+.wday.on b{color:#fff}
+.uline-tabs{display:flex;gap:22px;border-bottom:1px solid var(--line);margin-bottom:2px;padding:0 3px}
+.utab{font-size:14px;font-weight:550;color:var(--ink3);padding:6px 0 10px;position:relative}
+.utab.on{color:var(--ink);font-weight:650}
+.utab.on:after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;border-radius:2px;background:linear-gradient(90deg,var(--accent-hi),var(--accent))}
+.sec-label{display:flex;align-items:center;gap:7px;margin:18px 6px 8px;font-size:12.5px;font-weight:650;color:var(--c)}
+.sec-label:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 16%,transparent)}
+.sec-label span:last-child{margin-left:auto;font-weight:600;opacity:.75}
+.task{display:flex;gap:12px;padding:14px 15px;align-items:flex-start;position:relative}
+.task + .task:before{content:"";position:absolute;left:49px;right:0;top:0;height:1px;background:var(--line)}
+.tick{width:23px;height:23px;border-radius:50%;border:1.7px solid var(--ink3);flex:none;margin-top:1px;display:grid;place-items:center;color:#fff;opacity:.9}
+.tick .ic{width:13px;height:13px}
+.tick.done{background:linear-gradient(155deg,#6FE3AA,var(--cat-green) 55%,#158653);border-color:transparent;opacity:1;box-shadow:0 5px 10px -5px rgba(31,163,107,.6),inset 0 1px 0 rgba(255,255,255,.4)}
+.task .tt{font-size:15px;font-weight:600;line-height:1.4;letter-spacing:-.1px}
+.task .tm{margin-top:5px;font-size:12px;color:var(--ink3);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.task.done .tt{color:var(--ink3);text-decoration:line-through;text-decoration-thickness:1px}
+.flagpill{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:6px;font-size:10.5px;font-weight:650;background:color-mix(in srgb,var(--c) 13%,transparent);color:var(--c)}
+
+/* ================= 洞察 ================= */
+.pseg{display:inline-flex;background:var(--glass);border:1px solid var(--glass-border);box-shadow:var(--shadow-sm),inset 0 1px 0 var(--glass-hi);border-radius:999px;padding:3px;gap:2px;flex:none;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+.pseg span{font-size:11.5px;font-weight:600;color:var(--ink3);padding:5px 10px;border-radius:999px;line-height:1.2}
+.pseg .on{background:var(--ink);color:var(--bg)}
+.hero-liquid{border-radius:32px;padding:20px 20px 16px}
+.hk{font-size:13px;font-weight:550;color:rgba(255,255,255,.84);letter-spacing:.1px}
+.hnum{display:flex;align-items:baseline;gap:7px;margin-top:6px}
+.hnum b{font-size:60px;font-weight:700;letter-spacing:-2.6px;line-height:.94;font-variant-numeric:tabular-nums}
+.hnum span{font-size:14px;font-weight:550;opacity:.84}
+.hbars{display:flex;align-items:flex-end;gap:4.5px;height:46px;margin-top:15px}
+.hbars i{flex:1;border-radius:4px 4px 2px 2px;background:linear-gradient(180deg,#fff,rgba(255,255,255,.68));min-height:3px}
+.hbars i.dim{opacity:.32}
+.hfoot{display:flex;justify-content:space-between;font-size:11.5px;color:rgba(255,255,255,.8);margin-top:8px}
+.hero-strip{display:flex;margin-top:15px;padding:11px 4px;border-radius:20px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.23);box-shadow:inset 0 1px 0 rgba(255,255,255,.26);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.hero-strip .hstat{flex:1;text-align:center;position:relative}
+.hero-strip .hstat + .hstat:before{content:"";position:absolute;left:0;top:3px;bottom:3px;width:1px;background:rgba(255,255,255,.22)}
+.hero-strip b{display:block;font-size:20px;font-weight:700;letter-spacing:-.4px;line-height:1.2;font-variant-numeric:tabular-nums}
+.hero-strip span{font-size:11px;color:rgba(255,255,255,.8)}
+.donut{display:flex;align-items:center;gap:16px}
+.donut-wrap{position:relative;width:118px;height:118px;flex:none}
+.donut-wrap svg{width:100%;height:100%;transform:rotate(-90deg);display:block}
+.donut-c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+.donut-c b{font-size:26px;font-weight:700;letter-spacing:-.6px;line-height:1.1;font-variant-numeric:tabular-nums}
+.donut-c span{font-size:10.5px;color:var(--ink3)}
+.legend{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px}
+.lg-row{display:flex;align-items:center;gap:8px;font-size:12.5px}
+.lg-dot{width:8px;height:8px;border-radius:50%;flex:none;box-shadow:0 0 0 3px color-mix(in srgb,currentColor 0%,transparent)}
+.lg-label{color:var(--ink2);flex:1}
+.lg-val{display:flex;align-items:baseline;gap:6px}
+.lg-val b{font-size:14.5px;font-weight:650;font-variant-numeric:tabular-nums}
+.lg-val small{font-size:11px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.heat{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.heat i{display:block;aspect-ratio:1;border-radius:6.5px;background:var(--accent);box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
+.heat-axis{display:flex;justify-content:space-between;font-size:10.5px;color:var(--ink3);margin-top:9px}
+.brow{display:flex;align-items:center;gap:10px;font-size:12.5px;margin-top:11px}
+.brow:first-of-type{margin-top:0}
+.blabel{width:56px;color:var(--ink2);flex:none;font-weight:500}
+.btrack{display:block;flex:1;height:8px;border-radius:4px;background:var(--sheet2);overflow:hidden;box-shadow:inset 0 1px 1px rgba(10,12,24,.06)}
+.bfill{display:block;height:100%;border-radius:4px;background-image:linear-gradient(90deg,color-mix(in srgb,var(--c) 72%,#fff),var(--c))}
+.bval{width:42px;text-align:right;font-weight:650;flex:none;font-variant-numeric:tabular-nums}
+.callout{margin-top:12px;display:flex;gap:12px;align-items:flex-start;border-radius:26px;padding:14px 15px;background:linear-gradient(150deg,color-mix(in srgb,var(--accent) 12%,var(--sheet)),var(--sheet) 72%);border:1px solid color-mix(in srgb,var(--accent) 16%,var(--glass-border));box-shadow:var(--shadow-sm)}
+.callout .lab{font-size:11.5px;font-weight:650;color:var(--accent-ink);margin-bottom:4px}
+.callout p{font-size:13px;line-height:1.65;color:var(--ink)}
+
+/* ================= AI 助理 ================= */
+.chat-page{flex:1;min-height:0;display:flex;flex-direction:column;padding:0 18px 94px;position:relative;z-index:1}
+.chat-head{display:flex;align-items:center;justify-content:space-between;padding:4px 2px 8px;flex:none}
+.chat-title{font-size:21px;font-weight:700;letter-spacing:-.4px}
+.chat-body{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;padding:0 2px}
+.chat-body::-webkit-scrollbar{display:none}
+.chat-welcome{padding:12px 2px 0}
+.chat-welcome h2{font-size:28px;font-weight:700;letter-spacing:-1px;line-height:1.3;margin-top:20px;text-wrap:balance}
+.chat-welcome p{font-size:13.5px;color:var(--ink2);line-height:1.65;margin-top:9px;max-width:280px}
+.prompt-list{margin-top:22px;border-radius:26px;overflow:hidden}
+.prompt{display:flex;align-items:center;gap:12px;padding:12px 14px;font-size:14.5px;font-weight:600;letter-spacing:-.1px;position:relative}
+.prompt + .prompt:before{content:"";position:absolute;left:58px;right:0;top:0;height:1px;background:var(--line)}
+.prompt .chev{margin-left:auto}
+.prompt-note{margin-top:14px;display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--ink3);padding:0 4px}
+.prompt-note .ic{width:14px;height:14px;opacity:.8}
+.chat-inputwrap{flex:none;padding:10px 0 4px}
+.cinput{display:flex;align-items:center;gap:5px;background:var(--glass-strong);border-radius:28px;padding:6px 6px 6px 18px;border:1px solid var(--glass-border);box-shadow:var(--shadow-glass);-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%)}
+.cinput .ph{flex:1;font-size:13.5px;color:var(--ink3)}
+.cbtn{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;border:0;flex:none;cursor:pointer}
+.cbtn .ic{width:18px;height:18px}
+.cbtn.ghost{background:transparent;color:var(--ink2)}
+.cbtn.send{background:linear-gradient(155deg,var(--accent-hi),var(--accent) 52%,var(--accent-deep));color:#fff;box-shadow:0 7px 14px -7px var(--accent-glow),inset 0 1px 0 rgba(255,255,255,.4)}
+.msgs{padding:8px 0 4px}
+.msg{display:flex;gap:9px;margin-top:16px}
+.msg.me{justify-content:flex-end}
+.msg:first-child{margin-top:0}
+.bubble-me{background:linear-gradient(152deg,var(--accent-hi),var(--accent) 52%,var(--accent-deep));color:#fff;padding:11px 15px;border-radius:21px 21px 7px 21px;font-size:14px;line-height:1.5;max-width:248px;box-shadow:0 10px 20px -12px var(--accent-glow),inset 0 1px 0 rgba(255,255,255,.32)}
+.bubble-ai{font-size:14px;line-height:1.72;color:var(--ink);background:var(--sheet);border:1px solid var(--card-border);box-shadow:var(--shadow-sm);border-radius:20px 20px 20px 7px;padding:13px 14px 12px}
+.bubble-ai b{font-weight:650}
+.msg-actions{display:flex;gap:6px;margin-top:9px;flex-wrap:wrap}
+.mact{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px;border-radius:14px;font-size:11.5px;color:var(--ink2);font-weight:550;background:var(--glass);border:1px solid var(--glass-border);box-shadow:var(--shadow-sm),inset 0 1px 0 var(--glass-hi)}
+.mact .ic{width:13px;height:13px}
+
+/* ================= 我的 ================= */
+.profile-liquid{border-radius:32px;padding:20px 20px 17px}
+.phead{display:flex;align-items:center;gap:12px}
+.pavatar{width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,.19);border:1px solid rgba(255,255,255,.34);display:grid;place-items:center;flex:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.42),0 8px 16px -8px rgba(0,0,0,.28);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.pavatar .ic{width:26px;height:26px}
+.pname{font-size:19px;font-weight:700;letter-spacing:-.3px}
+.psub{font-size:12px;color:rgba(255,255,255,.8);margin-top:2px}
+.pstats{display:flex;margin-top:16px;padding:11px 4px;border-radius:20px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.23);box-shadow:inset 0 1px 0 rgba(255,255,255,.26);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.pstat{flex:1;text-align:center;position:relative}
+.pstat + .pstat:before{content:"";position:absolute;left:0;top:3px;bottom:3px;width:1px;background:rgba(255,255,255,.22)}
+.pstat b{display:block;font-size:20px;font-weight:700;letter-spacing:-.4px;line-height:1.2;font-variant-numeric:tabular-nums}
+.pstat span{font-size:11px;color:rgba(255,255,255,.8)}
+.list-sheet{background:var(--sheet);border-radius:24px;border:1px solid var(--card-border);box-shadow:var(--shadow-sm);overflow:hidden;-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%)}
+.srow{display:flex;align-items:center;gap:11px;padding:10px 14px;min-height:55px;position:relative}
+.srow + .srow:before{content:"";position:absolute;left:55px;right:0;top:0;height:1px;background:var(--line)}
+.srow-t{font-size:14.5px;font-weight:600;letter-spacing:-.1px}
+.srow-s{font-size:11.5px;color:var(--ink3);margin-top:2px}
+.toggle{width:46px;height:28px;border-radius:99px;background:var(--sheet2);position:relative;flex:none;box-shadow:inset 0 1px 2px rgba(10,12,24,.10);transition:background .2s}
+.toggle i{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25),0 0 0 .5px rgba(0,0,0,.04)}
+.toggle.on{background:linear-gradient(155deg,var(--accent-hi),var(--accent) 55%,var(--accent-deep));box-shadow:0 5px 10px -6px var(--accent-glow),inset 0 1px 0 rgba(255,255,255,.25)}
+.toggle.on i{left:21px}
+.theme-sheet{padding:14px 14px 12px}
+.theme-sheet-h{display:flex;justify-content:space-between;align-items:center;font-size:14.5px;font-weight:650;margin-bottom:12px}
+.theme-cur{font-size:11.5px;font-weight:650;color:var(--accent-ink);background:color-mix(in srgb,var(--accent) 12%,transparent);padding:4px 10px;border-radius:999px;box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--accent) 20%,transparent)}
+.tgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:11px 9px}
+.tcard{border:0;background:transparent;padding:0;text-align:center;cursor:pointer;color:var(--ink)}
+.tprev{height:66px;border-radius:16px;position:relative;overflow:hidden;border:1px solid var(--card-border);box-shadow:inset 0 1px 0 rgba(255,255,255,.55)}
+.tprev .tp-hero{position:absolute;left:7px;top:7px;width:29px;height:13px;border-radius:5px}
+.tprev .tp-sheet{position:absolute;left:7px;top:25px;right:7px;bottom:7px;border-radius:9px;box-shadow:inset 0 1px 0 rgba(255,255,255,.65);border:1px solid rgba(255,255,255,.55);overflow:hidden}
+.tprev .tp-sheet:before,.tprev .tp-sheet:after{content:"";position:absolute;left:5px;border-radius:2px;background:rgba(118,122,140,.34)}
+.tprev .tp-sheet:before{top:5px;width:46%;height:3.5px}
+.tprev .tp-sheet:after{top:11px;width:68%;height:3px;background:rgba(118,122,140,.2)}
+body[data-mode="dark"] .tprev .tp-sheet:before{background:rgba(255,255,255,.34)}
+body[data-mode="dark"] .tprev .tp-sheet:after{background:rgba(255,255,255,.18)}
+.tprev .tp-dock{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);width:26px;height:5px;border-radius:3px;background:rgba(255,255,255,.82);box-shadow:0 1px 3px rgba(10,12,24,.16)}
+.tprev .tp-dot{position:absolute;top:9px;width:6px;height:6px;border-radius:50%}
+.tprev .tp-dot.a{right:19px;background:var(--cat-blue)}.tprev .tp-dot.b{right:9px;background:var(--cat-amber)}
+.tcheck{position:absolute;right:5px;top:5px;width:17px;height:17px;border-radius:50%;background:linear-gradient(155deg,var(--accent-hi),var(--accent) 52%,var(--accent-deep));color:#fff;display:grid;place-items:center;box-shadow:0 3px 7px -2px rgba(10,12,24,.35),inset 0 1px 0 rgba(255,255,255,.4)}
+.tcheck .ic{width:10px;height:10px}
+.tname{font-size:11.5px;color:var(--ink2);margin-top:6px;font-weight:550}
+.tcard.on .tprev{outline:2px solid var(--accent);outline-offset:2px}
+.tcard.on .tname{color:var(--accent-ink);font-weight:650}
+.theme-foot{margin-top:11px;padding-top:10px;border-top:1px solid var(--line);display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--ink3)}
+.theme-foot .dots{display:flex;gap:3px}
+.theme-foot .dots i{width:7px;height:7px;border-radius:50%}
+
+/* ================= 平板 ================= */
+.tbody{flex:1;min-height:0;display:flex;padding:14px 0 14px 14px;position:relative;z-index:1}
+.t-rail{width:86px;flex:none;height:100%;border-radius:28px;background:var(--glass);border:1px solid var(--glass-border);box-shadow:var(--shadow-glass);-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);display:flex;flex-direction:column;align-items:center;padding:12px 0 12px;gap:4px}
+.rail-mark{width:42px;height:42px;border-radius:14px;background:linear-gradient(150deg,var(--accent-hi),var(--accent) 50%,var(--accent-deep));color:#fff;display:grid;place-items:center;font-size:18px;font-weight:700;flex:none;box-shadow:0 10px 18px -9px var(--accent-glow),inset 0 1px 0 rgba(255,255,255,.45)}
+.rail-nav{flex:1;display:flex;flex-direction:column;justify-content:center;gap:6px;width:100%;align-items:center}
+.rail-item{width:66px;height:58px;border-radius:19px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10.5px;font-weight:600;color:var(--ink3)}
+.rail-item .ic{width:22px;height:22px}
+.rail-item.on{color:#fff;background:linear-gradient(155deg,var(--accent-hi),var(--accent) 52%,var(--accent-deep));box-shadow:0 10px 18px -10px var(--accent-glow),inset 0 1px 0 rgba(255,255,255,.4),inset 0 -1px 0 rgba(0,0,0,.14)}
+.rail-foot{width:50px;height:50px;border-radius:17px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:9px;font-weight:600;color:var(--ink3);background:var(--glass);border:1px solid var(--glass-border);box-shadow:var(--shadow-sm),inset 0 1px 0 var(--glass-hi)}
+.rail-foot .ic{width:17px;height:17px;color:var(--cat-green)}
+.t-main{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;overflow:hidden}
+.t-scroll{flex:1;min-height:0;overflow-y:auto;padding:10px 24px 6px 20px;scrollbar-width:none}
+.t-scroll::-webkit-scrollbar{display:none}
+
+.device.tablet .h1{font-size:34px;letter-spacing:-1.2px;line-height:1.12;text-wrap:balance}
+.device.tablet .sub{font-size:13.5px;margin-top:5px}
+.device.tablet .page-top{padding:2px 4px 8px}
+.device.tablet .sec-head{margin:0 4px 10px}
+.device.tablet .sec-head > span:first-child{font-size:20px;letter-spacing:-.4px}
+.device.tablet .sec-more{font-size:12.5px}
+.device.tablet .card-t{font-size:17px;letter-spacing:-.3px}
+.device.tablet .card-s{font-size:12.5px}
+.device.tablet .irow{padding:15px 14px 15px 16px;gap:14px}
+.device.tablet .irow + .irow:before{left:70px}
+.device.tablet .irow-t{font-size:16px}
+.device.tablet .irow-p{font-size:13px;line-height:1.58}
+.device.tablet .irow-m{font-size:12px;margin-top:7px}
+.device.tablet .tile{width:42px;height:42px;border-radius:13.5px}
+.device.tablet .tile .ic{width:21px;height:21px}
+.device.tablet .tile.s34{width:34px;height:34px;border-radius:11px}.device.tablet .tile.s34 .ic{width:17.5px;height:17.5px}
+.device.tablet .tile.s30{width:30px;height:30px;border-radius:9.5px}.device.tablet .tile.s30 .ic{width:16px;height:16px}
+.device.tablet .tile.s28{width:28px;height:28px;border-radius:9px}.device.tablet .tile.s28 .ic{width:15px;height:15px}
+.device.tablet .tile.s54{width:54px;height:54px;border-radius:18px}.device.tablet .tile.s54 .ic{width:27px;height:27px}
+.device.tablet .iconbtn{width:40px;height:40px}
+.device.tablet .focus-title{font-size:23.5px;max-width:330px;line-height:1.32}
+.device.tablet .focus{padding:18px 22px 16px;border-radius:32px}
+.device.tablet .focus-meta{margin-top:12px;font-size:12.5px}
+.device.tablet .focus-link{height:36px;font-size:13px}
+
+/* 平板 · 首页 */
+.home-t{display:grid;grid-template-columns:minmax(0,1.03fr) minmax(0,.97fr);gap:20px;height:100%}
+.home-t .col-l,.home-t .col-r{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}
+.home-t .col-l{height:100%}
+.home-t .col-r{height:100%}
+.cmd-import{padding:14px 14px 13px 15px}
+.cmd-stats{padding:11px 0 12px}
+.home-task-card{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.home-task-card .sec-head{margin:0 0 8px}
+.home-task-card .list-sheet{flex:1;display:flex;flex-direction:column}
+.home-task-card .htask{flex:1;min-height:0}
+.hcard-foot{flex:none}
+.device.tablet .htask-t{font-size:15.5px}
+.device.tablet .htask-m{font-size:12px;margin-top:3px}
+.home-t .chipbar{padding-bottom:0}
+.home-t .cmd-import{padding:10px 14px 9px 15px}
+.home-t .cmd-stats{padding:8px 0 9px}
+.home-t .home-task-card .sec-head{margin:0 0 6px}
+.home-t .home-task-card .htask{padding:9px 15px}
+.home-t .hcard-foot{padding:8px 15px 9px}
+.home-t .week-band{padding-top:12px;padding-bottom:10px}
+.home-t .intel-sheet{flex:none}
+.home-t .intel-sheet .irow{padding-top:13px;padding-bottom:13px}
+.week-band{flex:1;min-height:118px;border-radius:26px;padding:14px 16px 12px;margin-top:0;display:flex;flex-direction:column;overflow:hidden}
+.wb-head{display:flex;align-items:baseline;justify-content:space-between;flex:none}
+.wb-head b{font-size:16px;font-weight:650;letter-spacing:-.2px}
+.wb-head span{font-size:12px;color:var(--ink3)}
+.wbars{display:flex;align-items:stretch;gap:12px;flex:1;min-height:0;margin-top:8px}
+.wcol{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-height:0}
+.wval{font-size:11px;color:var(--ink3);font-weight:600;flex:none;font-variant-numeric:tabular-nums}
+.wtrack{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center;min-height:0}
+.wbar{width:46%;max-width:34px;border-radius:8px 8px 4px 4px;background:linear-gradient(180deg,var(--accent-hi),var(--accent));min-height:4px;box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+.wbar.today{background:linear-gradient(180deg,#FFC56B,var(--cat-amber) 60%,#C47A05);box-shadow:0 7px 12px -6px rgba(227,148,8,.55),inset 0 1px 0 rgba(255,255,255,.4)}
+.wbar.future{background:var(--sheet2);box-shadow:none}
+.wlab{font-size:12px;color:var(--ink3);flex:none}
+.wcol.today .wlab{color:var(--ink);font-weight:650}
+
+/* 平板 · 待办 */
+.todo-t{flex:1;min-height:0;display:flex;gap:16px;padding:14px 18px 14px 16px}
+.tl-pane{width:392px;flex:none;height:100%;border-radius:28px;background:var(--glass);border:1px solid var(--glass-border);box-shadow:var(--shadow-glass);-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);overflow-y:auto;padding:18px 15px 14px;scrollbar-width:none}
+.tl-pane::-webkit-scrollbar{display:none}
+.tl-pane .h1{font-size:28px}
+.tl-pane .page-top{padding:0 4px 10px}
+.tl-pane .week{margin-bottom:10px;background:var(--sheet);padding:5px}
+.tl-pane .wday{padding:6px 0 5px}
+.tl-pane .wday b{font-size:15px}
+.tl-pane .uline-tabs{margin-bottom:0}
+.tl-pane .utab{padding:5px 0 8px;font-size:13.5px}
+.tl-pane .sec-label{margin:12px 6px 6px}
+.tl-pane .task{padding:11px 14px}
+.tl-pane .task .tt{font-size:14.5px}
+.tl-pane .task .tm{margin-top:4px}
+.tl-pane .sheet{background:var(--sheet);border-radius:22px}
+.tr-pane{flex:1;min-width:0;height:100%;overflow-y:auto;padding:0;scrollbar-width:none}
+.tr-pane::-webkit-scrollbar{display:none}
+.detail-wrap{height:100%;display:flex;flex-direction:column;padding:12px 8px 6px 2px}
+.detail-kicker{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;font-size:11.5px;font-weight:650;color:var(--danger);background:color-mix(in srgb,var(--danger) 12%,transparent);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--danger) 20%,transparent);align-self:flex-start}
+.detail-title{font-size:30px;font-weight:700;letter-spacing:-.9px;line-height:1.28;margin-top:12px}
+.detail-flags{display:flex;gap:7px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.dflag{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:8px;font-size:11.5px;font-weight:650;background:color-mix(in srgb,var(--c) 13%,transparent);color:var(--c);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--c) 18%,transparent)}
+.dflag.neutral{--c:var(--ink2);background:var(--glass);color:var(--ink2);box-shadow:var(--shadow-sm),inset 0 1px 0 var(--glass-hi)}
+.detail-grid{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.detail-col{display:flex;flex-direction:column;gap:12px;min-height:0}
+.dcard{background:var(--sheet);border:1px solid var(--card-border);box-shadow:var(--shadow-sm);border-radius:24px;padding:16px 17px;display:flex;flex-direction:column;-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%)}
+.dcard.grow-card{flex:1;min-height:0}
+.dcard.accent{background:linear-gradient(152deg,color-mix(in srgb,var(--accent) 10%,var(--sheet)),var(--sheet) 70%);border-color:color-mix(in srgb,var(--accent) 15%,var(--card-border))}
+.dcard h4{font-size:12px;font-weight:650;color:var(--ink3);margin-bottom:9px;letter-spacing:.1px;display:flex;align-items:center;gap:6px}
+.dcard h4 .ic{width:14px;height:14px;color:var(--accent-ink)}
+.drow{display:flex;gap:12px;padding:7px 0;font-size:13.5px;line-height:1.5;border-top:1px solid var(--line)}
+.dcard h4 + .drow{border-top:0;padding-top:0}
+.dk{width:58px;color:var(--ink3);flex:none}
+.dv{flex:1;color:var(--ink);font-weight:550}
+.dsummary{font-size:13.5px;line-height:1.72;color:var(--ink2)}
+.dquote{font-size:14px;line-height:1.72;color:var(--ink);font-weight:500}
+.dquote:before{content:"“";display:block;font-size:30px;line-height:.6;color:var(--accent);opacity:.45;font-weight:700;margin-bottom:6px;font-family:Georgia,serif}
+.dcheck{display:flex;align-items:center;gap:10px;padding:7px 0;font-size:13.5px;font-weight:550;color:var(--ink)}
+.dcheck .hcheck{width:20px;height:20px;border-radius:50%;border:1.7px solid var(--ink3);flex:none;display:grid;place-items:center}
+.dcheck.done{color:var(--ink3);text-decoration:line-through}
+.dcheck.done .hcheck{background:var(--cat-green);border-color:var(--cat-green);color:#fff}
+.dcheck.done .hcheck .ic{width:11px;height:11px}
+.dcard h4 .hright{margin-left:auto;font-size:11px;font-weight:600;color:var(--ink3);display:inline-flex;align-items:center;gap:5px}
+.dattach{display:flex;align-items:center;gap:9px;margin-top:12px;padding:9px 10px;border-radius:15px;background:var(--sheet2);border:1px solid var(--card-border);box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
+.dattach div b{display:block;font-size:12.5px;font-weight:650;color:var(--ink)}
+.dattach div span{display:block;font-size:11px;color:var(--ink3);margin-top:1px}
+.d-actions{display:flex;gap:8px;margin-top:14px;align-items:center;flex:none}
+.d-actions .btn{height:44px;font-size:13.5px;padding:0 16px}
+.d-actions .link-danger{margin-left:auto;width:44px;height:44px;border-radius:50%;border:1px solid var(--glass-border);background:var(--glass);color:var(--danger);display:grid;place-items:center;box-shadow:var(--shadow-sm),inset 0 1px 0 var(--glass-hi);cursor:pointer}
+.d-actions .link-danger .ic{width:18px;height:18px}
+.empty-detail{height:100%;display:flex;align-items:center;justify-content:center}
+
+/* 平板 · 洞察 */
+.ins-t{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,.96fr);gap:18px;height:100%}
+.ins-t .col-l,.ins-t .col-r{display:flex;flex-direction:column;gap:14px;min-height:0;min-width:0;height:100%}
+.ins-t .page-top{padding:2px 4px 0;flex:none}
+.ins-t .hero-liquid{padding:20px 22px 16px;flex:none}
+.ins-t .hnum b{font-size:64px}
+.ins-t .hbars{height:48px;margin-top:14px}
+.ins-t .hero-strip{margin-top:14px;padding:10px 4px}
+.ins-t .hero-strip b{font-size:21px}
+.ins-t .heat-card{flex:1;min-height:0;margin-top:0;display:flex;flex-direction:column;padding:17px 18px 14px}
+.ins-t .heat-card .card-h{margin-bottom:12px;flex:none}
+.ins-t .heat{flex:1;min-height:104px;grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(4,1fr);gap:7px}
+.ins-t .heat i{aspect-ratio:auto;height:100%;border-radius:9px}
+.ins-t .heat-axis{flex:none}
+.ins-t .donut-card{flex:none;margin-top:0;padding:18px 20px 17px}
+.ins-t .card{margin-top:0}
+.ins-t .donut-wrap{width:132px;height:132px}
+.ins-t .donut{gap:20px}
+.ins-t .donut-c b{font-size:29px}
+.ins-t .legend{gap:14px}
+.ins-t .lg-row{font-size:13.5px}
+.ins-t .lg-val b{font-size:16px}
+.ins-t .source-card{flex:none;padding:17px 20px 16px}
+.ins-t .source-card .brow{font-size:13.5px;margin-top:12px}
+.ins-t .source-card .card-h{margin-bottom:12px}
+.ins-t .callout{flex:1;min-height:118px;margin-top:0;align-items:center;padding:16px 18px;border-radius:26px;gap:14px}
+.ins-t .callout p{font-size:13.5px;line-height:1.68}
+.ins-t .callout .tile{width:46px;height:46px;border-radius:15px}
+.ins-t .callout .tile .ic{width:23px;height:23px}
+
+/* 平板 · AI 助理 */
+.chat-t{flex:1;min-height:0;display:flex;gap:14px;padding:14px 14px 14px 0}
+.t-side{width:256px;flex:none;height:100%;border-radius:28px;background:var(--glass);border:1px solid var(--glass-border);box-shadow:var(--shadow-glass);-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);padding:18px 14px 14px;display:flex;flex-direction:column;overflow:hidden}
+.t-side .h1{font-size:25px;padding:0 4px}
+.t-side .side-sub{font-size:12px;color:var(--ink3);padding:4px 4px 0}
+.t-side .btn{width:100%;margin-top:14px;height:42px}
+.side-sec{font-size:12px;font-weight:650;color:var(--ink3);margin:18px 4px 7px;display:flex;justify-content:space-between}
+.sess{padding:10px 11px;border-radius:15px;margin-top:3px;position:relative}
+.sess.on{background:var(--sheet);border:1px solid var(--card-border);box-shadow:var(--shadow-sm),inset 0 1px 0 rgba(255,255,255,.6)}
+.sess.on:before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:2px;background:linear-gradient(180deg,var(--accent-hi),var(--accent))}
+.sess .st{font-size:14px;font-weight:600;letter-spacing:-.1px}
+.sess.on .st{color:var(--accent-ink)}
+.sess .sm{font-size:11.5px;color:var(--ink3);margin-top:2px}
+.side-foot{margin-top:auto;border-radius:18px;background:var(--sheet);border:1px solid var(--card-border);box-shadow:var(--shadow-sm);padding:11px 12px;display:flex;gap:9px;align-items:center}
+.side-foot .ic{width:17px;height:17px;color:var(--cat-green);flex:none}
+.side-foot b{display:block;font-size:12px;font-weight:650}
+.side-foot span{display:block;font-size:11px;color:var(--ink3);margin-top:1px}
+.chat-main{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;padding:0 2px}
+.chat-inner{width:100%;flex:1;min-height:0;display:flex;flex-direction:column;padding:0 4px}
+.chat-inner .chat-head{padding:8px 2px 8px}
+.chat-inner .chat-title{font-size:18px;font-weight:650;letter-spacing:-.2px}
+.chat-inner .chat-welcome{padding-top:16px}
+.chat-inner .chat-welcome h2{font-size:34px;letter-spacing:-1.2px;margin-top:18px}
+.chat-inner .chat-welcome p{font-size:14px;max-width:320px}
+.chat-inner .prompt-list{margin-top:22px;max-width:430px}
+.chat-inner .prompt{padding:13px 14px;font-size:15px}
+.chat-inner .msgs{padding:10px 0 6px}
+.chat-inner .bubble-me{font-size:14.5px;max-width:290px}
+.chat-inner .bubble-ai{font-size:14.5px;line-height:1.75}
+.chat-inner .chat-inputwrap{padding:10px 0 2px}
+.chat-inner .cinput{height:52px}
+.t-context{width:232px;flex:none;height:100%;border-radius:28px;background:var(--glass);border:1px solid var(--glass-border);box-shadow:var(--shadow-glass);-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);padding:18px 15px 14px;display:flex;flex-direction:column;overflow:hidden}
+.tc-head{display:flex;align-items:center;justify-content:space-between;padding:0 2px}
+.tc-head b{font-size:15.5px;font-weight:650;letter-spacing:-.2px}
+.tc-count{font-size:11px;font-weight:650;color:var(--accent-ink);background:color-mix(in srgb,var(--accent) 12%,transparent);padding:3px 8px;border-radius:999px}
+.tc-sub{font-size:11.5px;color:var(--ink3);line-height:1.55;margin:7px 2px 0}
+.tc-list{margin-top:13px;display:flex;flex-direction:column;gap:9px;overflow-y:auto;scrollbar-width:none}
+.tc-list::-webkit-scrollbar{display:none}
+.t-context.data .tc-list{flex:1;min-height:0}
+.t-context.data .tc-foot{margin-top:10px}
+.t-context .tc-stat{margin-top:12px;flex:none}
+.tc-item{border-radius:18px;background:var(--sheet);border:1px solid var(--card-border);box-shadow:var(--shadow-sm);padding:11px 11px 10px}
+.tc-top{display:flex;align-items:center;gap:8px}
+.tc-src{font-size:11.5px;font-weight:650;color:var(--ink)}
+.tc-time{font-size:10.5px;color:var(--ink3);margin-left:auto}
+.tc-quote{font-size:11.5px;line-height:1.58;color:var(--ink2);margin-top:7px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tc-stat{margin-top:12px;display:flex;flex-direction:column;gap:0;border-radius:18px;background:var(--sheet);border:1px solid var(--card-border);box-shadow:var(--shadow-sm);padding:4px 12px}
+.tc-srow{display:flex;align-items:baseline;justify-content:space-between;padding:8px 0;position:relative;font-size:12px;color:var(--ink2)}
+.tc-srow + .tc-srow:before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:var(--line)}
+.tc-srow b{font-size:15px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.tc-foot{margin-top:auto;display:flex;gap:7px;align-items:center;font-size:11px;color:var(--ink3);padding:10px 3px 0}
+.tc-foot .ic{width:14px;height:14px;color:var(--cat-green)}
+
+/* 平板 · 我的 */
+.profile-t{flex:1;min-height:0;display:flex;gap:16px;padding:14px 18px 14px 0}
+.menu-t{width:294px;flex:none;height:100%;border-radius:28px;background:var(--glass);border:1px solid var(--glass-border);box-shadow:var(--shadow-glass);-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);padding:16px 13px 13px;display:flex;flex-direction:column;overflow-y:auto;scrollbar-width:none}
+.menu-t::-webkit-scrollbar{display:none}
+.mini-profile{border-radius:22px;padding:14px 14px 12px;margin-bottom:12px;flex:none}
+.mp-head{display:flex;align-items:center;gap:10px}
+.mp-avatar{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.34);display:grid;place-items:center;flex:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
+.mp-avatar .ic{width:20px;height:20px}
+.mp-name{font-size:16px;font-weight:700;letter-spacing:-.2px}
+.mp-sub{font-size:11px;color:rgba(255,255,255,.8);margin-top:1px}
+.mp-stats{display:flex;margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.22);font-size:11px;color:rgba(255,255,255,.82)}
+.mp-stats span{flex:1}.mp-stats b{font-size:14px;font-weight:700;color:#fff;margin-right:3px;font-variant-numeric:tabular-nums}
+.tmenu{display:flex;align-items:center;gap:11px;padding:10px 11px;border-radius:17px;margin-top:4px;position:relative}
+.tmenu.on{background:var(--sheet);border:1px solid var(--card-border);box-shadow:var(--shadow-sm),inset 0 1px 0 rgba(255,255,255,.65)}
+.tmenu.on:before{content:"";position:absolute;left:0;top:13px;bottom:13px;width:3px;border-radius:2px;background:linear-gradient(180deg,var(--accent-hi),var(--accent))}
+.tmenu .mt{font-size:14.5px;font-weight:600}
+.tmenu .ms{font-size:11.5px;color:var(--ink3);margin-top:2px}
+.tmenu.on .mt{color:var(--accent-ink)}
+.menu-foot{margin-top:auto;padding:12px 8px 2px;font-size:11px;color:var(--ink3);display:flex;justify-content:space-between;align-items:center}
+.t-panel{flex:1;min-width:0;height:100%;overflow-y:auto;padding:8px 4px 2px 2px;display:flex;flex-direction:column;gap:12px;scrollbar-width:none}
+.t-panel::-webkit-scrollbar{display:none}
+.panel-title{font-size:31px;font-weight:700;letter-spacing:-1px;line-height:1.15}
+.panel-sub{font-size:13px;color:var(--ink2);margin-top:5px;line-height:1.6;max-width:640px}
+.big-tgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 12px}
+.big-tcard{border:0;background:transparent;padding:0;text-align:left;cursor:pointer;color:var(--ink)}
+.btprev{height:98px;border-radius:19px;position:relative;overflow:hidden;border:1px solid var(--card-border);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 6px 14px -10px rgba(16,18,36,.25)}
+.bp-hero{position:absolute;left:12px;top:11px;width:52px;height:22px;border-radius:9px}
+.bp-sheet{position:absolute;left:12px;top:41px;right:12px;bottom:11px;border-radius:13px;background:rgba(255,255,255,.78);border:1px solid rgba(255,255,255,.65);box-shadow:0 4px 10px -6px rgba(16,18,36,.22),inset 0 1px 0 rgba(255,255,255,.8);overflow:hidden}
+.bp-sheet:before,.bp-sheet:after{content:"";position:absolute;left:9px;border-radius:3px;background:rgba(118,122,140,.34)}
+.bp-sheet:before{top:8px;width:44%;height:5px}
+.bp-sheet:after{top:17px;width:66%;height:4px;background:rgba(118,122,140,.2)}
+body[data-mode="dark"] .bp-sheet:before{background:rgba(255,255,255,.32)}
+body[data-mode="dark"] .bp-sheet:after{background:rgba(255,255,255,.17)}
+.bp-dock{position:absolute;left:50%;bottom:15px;transform:translateX(-50%);width:46px;height:8px;border-radius:5px;background:rgba(255,255,255,.9);box-shadow:0 2px 5px -2px rgba(16,18,36,.25);border:1px solid rgba(255,255,255,.7)}
+.bp-dot{position:absolute;top:14px;width:9px;height:9px;border-radius:50%}
+.bp-dot.a{right:45px;background:var(--cat-blue)}.bp-dot.b{right:30px;background:var(--cat-amber)}.bp-dot.c{right:15px;background:var(--cat-pink)}
+.bp-check{position:absolute;right:8px;top:8px;width:19px;height:19px;border-radius:50%;background:linear-gradient(155deg,var(--accent-hi),var(--accent) 52%,var(--accent-deep));color:#fff;display:grid;place-items:center;box-shadow:0 4px 8px -3px rgba(10,12,24,.35),inset 0 1px 0 rgba(255,255,255,.4)}
+.bp-check .ic{width:11px;height:11px}
+.big-tcard.on .btprev{outline:2px solid var(--accent);outline-offset:2px}
+.btname{font-size:14px;font-weight:650;margin-top:7px;display:flex;align-items:center;gap:5px}
+.big-tcard.on .btname{color:var(--accent-ink)}
+.btname .ic{width:14px;height:14px}
+.bttag{font-size:11px;color:var(--ink3);margin-top:1px}
+.colors-card{border-radius:24px;padding:14px 18px 14px;flex:none}
+.colors-card .card-t{font-size:16px}
+.colors-desc{font-size:12.5px;line-height:1.65;color:var(--ink2);margin-top:5px}
+.cat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 10px;margin-top:10px}
+.cat-chip{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:550;color:var(--ink2);background:var(--sheet2);border:1px solid var(--card-border);border-radius:14px;padding:6px 9px;box-shadow:inset 0 1px 0 rgba(255,255,255,.45)}
+.cat-chip i{width:18px;height:18px;border-radius:6px;display:grid;place-items:center;color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
+.cat-chip i:after{content:"";width:6px;height:6px;border-radius:50%;background:var(--c)}
+
+/* ================= 设计手记 ================= */
+.notes{width:296px;background:var(--board-card);border:1px solid var(--board-line);border-radius:22px;padding:22px 22px 20px;align-self:flex-start;margin-top:28px;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.notes h3{font-size:15px;font-weight:650;letter-spacing:-.2px}
+.notes .nsub{font-size:12.5px;color:var(--board-ink2);margin-top:5px;line-height:1.6}
+.nsec{font-size:11.5px;font-weight:650;color:var(--board-ink2);margin:18px 0 8px;letter-spacing:.2px}
+.notes ul{list-style:none;display:flex;flex-direction:column;gap:8px}
+.notes li{font-size:12.5px;line-height:1.66;color:var(--board-ink);padding-left:12px;position:relative}
+.notes li:before{content:"";position:absolute;left:0;top:8px;width:4px;height:4px;border-radius:50%;background:var(--board-ink);opacity:.65}
+.ask{margin-top:18px;padding-top:14px;border-top:1px solid var(--board-line);font-size:12.5px;line-height:1.62;color:var(--board-ink2)}
+
+/* ================= 规范页 ================= */
+.spec-hero{background:var(--board-card);border:1px solid var(--board-line);border-radius:26px;padding:34px 36px 30px;display:flex;justify-content:space-between;gap:30px;flex-wrap:wrap;align-items:flex-end}
+.spec-hero .k{font-size:12.5px;font-weight:650;color:var(--board-ink2)}
+.spec-hero h2{font-size:35px;font-weight:700;letter-spacing:-1.3px;margin-top:8px;line-height:1.18}
+.spec-hero p{font-size:13.5px;line-height:1.78;color:var(--board-ink2);margin-top:12px;max-width:720px}
+.spec-pills{display:flex;gap:8px;flex-wrap:wrap}
+.sp-pill{font-size:12px;font-weight:550;padding:6px 12px;border-radius:999px;border:1px solid var(--board-line);color:var(--board-ink);background:rgba(255,255,255,.35)}
+.spec-sec{background:var(--board-card);border:1px solid var(--board-line);border-radius:26px;padding:26px 32px 28px;margin-top:16px}
+.sec-h{display:flex;align-items:baseline;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+.sec-h h3{font-size:20px;font-weight:700;letter-spacing:-.3px}
+.sec-h span{font-size:12.5px;color:var(--board-ink2)}
+.diag-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.diag{border:1px solid var(--board-line);border-radius:17px;padding:14px 16px;background:rgba(255,255,255,.3)}
+.diag b{font-size:13.5px;font-weight:650;display:block}
+.diag span{font-size:12.5px;color:var(--board-ink2);line-height:1.65;display:block;margin-top:5px}
+.sw-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.sw-card{border:1px solid var(--board-line);border-radius:17px;padding:12px;cursor:pointer;background:rgba(255,255,255,.3)}
+.sw-card.on{outline:2px solid var(--board-ink);outline-offset:1px}
+.sw-card .tname{font-size:13.5px;font-weight:650;margin:0;display:flex;justify-content:space-between;align-items:baseline;color:var(--board-ink)}
+.sw-card .tname small{font-size:11px;font-weight:500;color:var(--board-ink2)}
+.sw-card .strip{height:40px;border-radius:11px;margin-top:10px;overflow:hidden;position:relative}
+.sw-card .dots{display:flex;gap:5px;margin-top:9px}
+.sw-card .dots i{width:10px;height:10px;border-radius:50%}
+.cat-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.cat-chip2{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--board-ink2);border:1px solid var(--board-line);border-radius:999px;padding:5px 11px 5px 7px}
+.cat-chip2 i{width:14px;height:14px;border-radius:5px}
+.type-row{display:flex;align-items:baseline;gap:22px;padding:12px 0;border-top:1px solid var(--board-line)}
+.type-row:first-of-type{border-top:0}
+.type-meta{width:150px;font-size:12px;color:var(--board-ink2);flex:none}
+.type-demo{flex:1;min-width:0}
+.type-use{width:220px;font-size:12px;color:var(--board-ink2);text-align:right;flex:none}
+.rule-list{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.rule{border:1px solid var(--board-line);border-radius:17px;padding:14px 16px;font-size:12.5px;line-height:1.68;color:var(--board-ink2);background:rgba(255,255,255,.3)}
+.rule b{display:block;color:var(--board-ink);font-size:13.5px;margin-bottom:4px}
+.adapt-grid,.batch-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.batch-grid{grid-template-columns:repeat(4,1fr)}
+.adapt{border:1px solid var(--board-line);border-radius:17px;padding:16px 18px;background:rgba(255,255,255,.3)}
+.adapt h4{font-size:14px;font-weight:650}
+.adapt ul{list-style:none;margin-top:9px;display:flex;flex-direction:column;gap:7px}
+.adapt li{font-size:12.5px;line-height:1.68;color:var(--board-ink2);padding-left:12px;position:relative}
+.adapt li:before{content:"";position:absolute;left:0;top:8px;width:4px;height:4px;border-radius:50%;background:var(--board-ink2)}
+.batch{border:1px solid var(--board-line);border-radius:17px;padding:14px 16px;background:rgba(255,255,255,.3)}
+.batch b{font-size:13px;font-weight:650;display:block}
+.batch span{font-size:12px;line-height:1.65;color:var(--board-ink2);display:block;margin-top:5px}
+.demo-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:6px}
+.rad-box{width:96px;height:62px;background:rgba(255,255,255,.4);border:1px solid var(--board-line);display:grid;place-items:center;font-size:12px;font-weight:600;text-align:center;line-height:1.3}
+.mat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+.mat{border-radius:18px;height:118px;position:relative;overflow:hidden;border:1px solid var(--board-line);display:flex;align-items:flex-end;padding:12px 14px;font-size:12px;font-weight:600}
+.mat small{display:block;font-weight:500;font-size:11px;opacity:.72;margin-top:2px}
+.mat.m1{background:var(--board-bg);color:var(--board-ink)}
+.mat.m2{background:linear-gradient(145deg,#E9E4FF,#C9BCFF 48%,#7D63F5);color:#1A1338}
+.mat.m3{background:rgba(255,255,255,.55);box-shadow:0 16px 32px -18px rgba(16,18,40,.35),inset 0 1px 0 #fff;color:var(--board-ink)}
+@media (max-width:900px){.notes{display:none}.diag-grid,.batch-grid{grid-template-columns:1fr 1fr}.sw-grid{grid-template-columns:1fr 1fr}.device.tablet{transform:scale(.7);transform-origin:top center}}
+</style>
+</head>
+<body data-mode="light" data-device="phone" data-screen="home">
+<header class="board-top">
+  <div class="board-brand">
+    <div class="board-mark">言</div>
+    <div>
+      <div class="board-title">Whisper Pro · 界面改版 V5</div>
+      <div class="board-sub">空间光感 —— 参考 HarmonyOS 7 沉浸光感与 iOS 26 Liquid Glass · 手机 / 平板</div>
+    </div>
+  </div>
+  <div class="board-ctl">
+    <div class="ctl-group"><span class="ctl-label">设备</span><div class="seg" id="deviceSeg"><button data-device="phone" class="on">手机</button><button data-device="tablet">平板</button></div></div>
+    <div class="ctl-group"><span class="ctl-label">主题</span><div id="themeSwatches"></div></div>
+    <div class="ctl-group"><span class="ctl-label">外观</span><div class="seg" id="modeSeg"><button data-mode="light" class="on">浅色</button><button data-mode="dark">深色</button></div></div>
+  </div>
+</header>
+<div class="screen-row">
+  <nav class="screen-tabs" id="screenTabs"></nav>
+  <div class="state-ctl" id="stateCtl">
+    <span class="ctl-label">内容状态</span>
+    <div class="seg" id="stateSeg"><button data-content="data" class="on">有数据</button><button data-content="empty">空状态</button></div>
+  </div>
+</div>
+<main class="stage">
+  <div id="deviceMount"></div>
+  <aside class="notes" id="notesMount"></aside>
+  <section id="specMount"></section>
+</main>
+<script>
+const ICONS = {"house": "<path d=\"M219.31,108.68l-80-80a16,16,0,0,0-22.62,0l-80,80A15.87,15.87,0,0,0,32,120v96a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V160h32v56a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V120A15.87,15.87,0,0,0,219.31,108.68ZM208,208H160V152a8,8,0,0,0-8-8H104a8,8,0,0,0-8,8v56H48V120l80-80,80,80Z\"/>", "clipboard-text": "<path d=\"M168,152a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,152Zm-8-40H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16Zm56-64V216a16,16,0,0,1-16,16H56a16,16,0,0,1-16-16V48A16,16,0,0,1,56,32H92.26a47.92,47.92,0,0,1,71.48,0H200A16,16,0,0,1,216,48ZM96,64h64a32,32,0,0,0-64,0ZM200,48H173.25A47.93,47.93,0,0,1,176,64v8a8,8,0,0,1-8,8H88a8,8,0,0,1-8-8V64a47.93,47.93,0,0,1,2.75-16H56V216H200Z\"/>", "squares-four": "<path d=\"M104,40H56A16,16,0,0,0,40,56v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,104,40Zm0,64H56V56h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm0,64H152V56h48v48Zm-96,32H56a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,104,136Zm0,64H56V152h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,200,136Zm0,64H152V152h48v48Z\"/>", "chat-circle-dots": "<path d=\"M140,128a12,12,0,1,1-12-12A12,12,0,0,1,140,128ZM84,116a12,12,0,1,0,12,12A12,12,0,0,0,84,116Zm88,0a12,12,0,1,0,12,12A12,12,0,0,0,172,116Zm60,12A104,104,0,0,1,79.12,219.82L45.07,231.17a16,16,0,0,1-20.24-20.24l11.35-34.05A104,104,0,1,1,232,128Zm-16,0A88,88,0,1,0,51.81,172.06a8,8,0,0,1,.66,6.54L40,216,77.4,203.53a7.85,7.85,0,0,1,2.53-.42,8,8,0,0,1,4,1.08A88,88,0,0,0,216,128Z\"/>", "user": "<path d=\"M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z\"/>", "list": "<path d=\"M224,128a8,8,0,0,1-8,8H40a8,8,0,0,1,0-16H216A8,8,0,0,1,224,128ZM40,72H216a8,8,0,0,0,0-16H40a8,8,0,0,0,0,16ZM216,184H40a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Z\"/>", "plus": "<path d=\"M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z\"/>", "paper-plane-tilt": "<path d=\"M227.32,28.68a16,16,0,0,0-15.66-4.08l-.15,0L19.57,82.84a16,16,0,0,0-2.49,29.8L102,154l41.3,84.87A15.86,15.86,0,0,0,157.74,248q.69,0,1.38-.06a15.88,15.88,0,0,0,14-11.51l58.2-191.94c0-.05,0-.1,0-.15A16,16,0,0,0,227.32,28.68ZM157.83,231.85l-.05.14,0-.07-40.06-82.3,48-48a8,8,0,0,0-11.31-11.31l-48,48L24.08,98.25l-.07,0,.14,0L216,40Z\"/>", "microphone": "<path d=\"M128,176a48.05,48.05,0,0,0,48-48V64a48,48,0,0,0-96,0v64A48.05,48.05,0,0,0,128,176ZM96,64a32,32,0,0,1,64,0v64a32,32,0,0,1-64,0Zm40,143.6V240a8,8,0,0,1-16,0V207.6A80.11,80.11,0,0,1,48,128a8,8,0,0,1,16,0,64,64,0,0,0,128,0,8,8,0,0,1,16,0A80.11,80.11,0,0,1,136,207.6Z\"/>", "sparkle": "<path d=\"M197.58,129.06,146,110l-19-51.62a15.92,15.92,0,0,0-29.88,0L78,110l-51.62,19a15.92,15.92,0,0,0,0,29.88L78,178l19,51.62a15.92,15.92,0,0,0,29.88,0L146,178l51.62-19a15.92,15.92,0,0,0,0-29.88ZM137,164.22a8,8,0,0,0-4.74,4.74L112,223.85,91.78,169A8,8,0,0,0,87,164.22L32.15,144,87,123.78A8,8,0,0,0,91.78,119L112,64.15,132.22,119a8,8,0,0,0,4.74,4.74L191.85,144ZM144,40a8,8,0,0,1,8-8h16V16a8,8,0,0,1,16,0V32h16a8,8,0,0,1,0,16H184V64a8,8,0,0,1-16,0V48H152A8,8,0,0,1,144,40ZM248,88a8,8,0,0,1-8,8h-8v8a8,8,0,0,1-16,0V96h-8a8,8,0,0,1,0-16h8V72a8,8,0,0,1,16,0v8h8A8,8,0,0,1,248,88Z\"/>", "caret-right": "<path d=\"M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z\"/>", "caret-down": "<path d=\"M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z\"/>", "arrows-down-up": "<path d=\"M117.66,170.34a8,8,0,0,1,0,11.32l-32,32a8,8,0,0,1-11.32,0l-32-32a8,8,0,0,1,11.32-11.32L72,188.69V48a8,8,0,0,1,16,0V188.69l18.34-18.35A8,8,0,0,1,117.66,170.34Zm96-96-32-32a8,8,0,0,0-11.32,0l-32,32a8,8,0,0,0,11.32,11.32L168,67.31V208a8,8,0,0,0,16,0V67.31l18.34,18.35a8,8,0,0,0,11.32-11.32Z\"/>", "flame": "<path d=\"M173.79,51.48a221.25,221.25,0,0,0-41.67-34.34,8,8,0,0,0-8.24,0A221.25,221.25,0,0,0,82.21,51.48C54.59,80.48,40,112.47,40,144a88,88,0,0,0,176,0C216,112.47,201.41,80.48,173.79,51.48ZM96,184c0-27.67,22.53-47.28,32-54.3,9.48,7,32,26.63,32,54.3a32,32,0,0,1-64,0Zm77.27,15.93A47.8,47.8,0,0,0,176,184c0-44-42.09-69.79-43.88-70.86a8,8,0,0,0-8.24,0C122.09,114.21,80,140,80,184a47.8,47.8,0,0,0,2.73,15.93A71.88,71.88,0,0,1,56,144c0-34.41,20.4-63.15,37.52-81.19A216.21,216.21,0,0,1,128,33.54a215.77,215.77,0,0,1,34.48,29.27C193.49,95.5,200,125,200,144A71.88,71.88,0,0,1,173.27,199.93Z\"/>", "trend-up": "<path d=\"M240,56v64a8,8,0,0,1-16,0V75.31l-82.34,82.35a8,8,0,0,1-11.32,0L96,123.31,29.66,189.66a8,8,0,0,1-11.32-11.32l72-72a8,8,0,0,1,11.32,0L136,140.69,212.69,64H168a8,8,0,0,1,0-16h64A8,8,0,0,1,240,56Z\"/>", "bell": "<path d=\"M221.8,175.94C216.25,166.38,208,139.33,208,104a80,80,0,1,0-160,0c0,35.34-8.26,62.38-13.81,71.94A16,16,0,0,0,48,200H88.81a40,40,0,0,0,78.38,0H208a16,16,0,0,0,13.8-24.06ZM128,216a24,24,0,0,1-22.62-16h45.24A24,24,0,0,1,128,216ZM48,184c7.7-13.24,16-43.92,16-80a64,64,0,1,1,128,0c0,36.05,8.28,66.73,16,80Z\"/>", "check-circle": "<path d=\"M173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z\"/>", "calendar-blank": "<path d=\"M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Z\"/>", "arrow-bend-up-right": "<path d=\"M229.66,109.66l-48,48a8,8,0,0,1-11.32-11.32L204.69,112H128a88.1,88.1,0,0,0-88,88,8,8,0,0,1-16,0A104.11,104.11,0,0,1,128,96h76.69L170.34,61.66a8,8,0,0,1,11.32-11.32l48,48A8,8,0,0,1,229.66,109.66Z\"/>", "lightbulb": "<path d=\"M176,232a8,8,0,0,1-8,8H88a8,8,0,0,1,0-16h80A8,8,0,0,1,176,232Zm40-128a87.55,87.55,0,0,1-33.64,69.21A16.24,16.24,0,0,0,176,186v6a16,16,0,0,1-16,16H96a16,16,0,0,1-16-16v-6a16,16,0,0,0-6.23-12.66A87.59,87.59,0,0,1,40,104.49C39.74,56.83,78.26,17.14,125.88,16A88,88,0,0,1,216,104Zm-16,0a72,72,0,0,0-73.74-72c-39,.92-70.47,33.39-70.26,72.39a71.65,71.65,0,0,0,27.64,56.3A32,32,0,0,1,96,186v6h64v-6a32.15,32.15,0,0,1,12.47-25.35A71.65,71.65,0,0,0,200,104Zm-16.11-9.34a57.6,57.6,0,0,0-46.56-46.55,8,8,0,0,0-2.66,15.78c16.57,2.79,30.63,16.85,33.44,33.45A8,8,0,0,0,176,104a9,9,0,0,0,1.35-.11A8,8,0,0,0,183.89,94.66Z\"/>", "clock": "<path d=\"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm64-88a8,8,0,0,1-8,8H128a8,8,0,0,1-8-8V72a8,8,0,0,1,16,0v48h48A8,8,0,0,1,192,128Z\"/>", "map-pin": "<path d=\"M128,64a40,40,0,1,0,40,40A40,40,0,0,0,128,64Zm0,64a24,24,0,1,1,24-24A24,24,0,0,1,128,128Zm0-112a88.1,88.1,0,0,0-88,88c0,31.4,14.51,64.68,42,96.25a254.19,254.19,0,0,0,41.45,38.3,8,8,0,0,0,9.18,0A254.19,254.19,0,0,0,174,200.25c27.45-31.57,42-64.85,42-96.25A88.1,88.1,0,0,0,128,16Zm0,206c-16.53-13-72-60.75-72-118a72,72,0,0,1,144,0C200,161.23,144.53,209,128,222Z\"/>", "star": "<path d=\"M239.18,97.26A16.38,16.38,0,0,0,224.92,86l-59-4.76L143.14,26.15a16.36,16.36,0,0,0-30.27,0L90.11,81.23,31.08,86a16.46,16.46,0,0,0-9.37,28.86l45,38.83L53,211.75a16.38,16.38,0,0,0,24.5,17.82L128,198.49l50.53,31.08A16.4,16.4,0,0,0,203,211.75l-13.76-58.07,45-38.83A16.43,16.43,0,0,0,239.18,97.26Zm-15.34,5.47-48.7,42a8,8,0,0,0-2.56,7.91l14.88,62.8a.37.37,0,0,1-.17.48c-.18.14-.23.11-.38,0l-54.72-33.65a8,8,0,0,0-8.38,0L69.09,215.94c-.15.09-.19.12-.38,0a.37.37,0,0,1-.17-.48l14.88-62.8a8,8,0,0,0-2.56-7.91l-48.7-42c-.12-.1-.23-.19-.13-.5s.18-.27.33-.29l63.92-5.16A8,8,0,0,0,103,91.86l24.62-59.61c.08-.17.11-.25.35-.25s.27.08.35.25L153,91.86a8,8,0,0,0,6.75,4.92l63.92,5.16c.15,0,.24,0,.33.29S224,102.63,223.84,102.73Z\"/>", "trash": "<path d=\"M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM96,40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96Zm96,168H64V64H192ZM112,104v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z\"/>", "shield-check": "<path d=\"M208,40H48A16,16,0,0,0,32,56v56c0,52.72,25.52,84.67,46.93,102.19,23.06,18.86,46,25.26,47,25.53a8,8,0,0,0,4.2,0c1-.27,23.91-6.67,47-25.53C198.48,196.67,224,164.72,224,112V56A16,16,0,0,0,208,40Zm0,72c0,37.07-13.66,67.16-40.6,89.42A129.3,129.3,0,0,1,128,223.62a128.25,128.25,0,0,1-38.92-21.81C61.82,179.51,48,149.3,48,112l0-56,160,0ZM82.34,141.66a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32l-56,56a8,8,0,0,1-11.32,0Z\"/>", "lock-key": "<path d=\"M128,112a28,28,0,0,0-8,54.83V184a8,8,0,0,0,16,0V166.83A28,28,0,0,0,128,112Zm0,40a12,12,0,1,1,12-12A12,12,0,0,1,128,152Zm80-72H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80ZM96,56a32,32,0,0,1,64,0V80H96ZM208,208H48V96H208V208Z\"/>", "eye": "<path d=\"M247.31,124.76c-.35-.79-8.82-19.58-27.65-38.41C194.57,61.26,162.88,48,128,48S61.43,61.26,36.34,86.35C17.51,105.18,9,124,8.69,124.76a8,8,0,0,0,0,6.5c.35.79,8.82,19.57,27.65,38.4C61.43,194.74,93.12,208,128,208s66.57-13.26,91.66-38.34c18.83-18.83,27.3-37.61,27.65-38.4A8,8,0,0,0,247.31,124.76ZM128,192c-30.78,0-57.67-11.19-79.93-33.25A133.47,133.47,0,0,1,25,128,133.33,133.33,0,0,1,48.07,97.25C70.33,75.19,97.22,64,128,64s57.67,11.19,79.93,33.25A133.46,133.46,0,0,1,231.05,128C223.84,141.46,192.43,192,128,192Zm0-112a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Z\"/>", "palette": "<path d=\"M200.77,53.89A103.27,103.27,0,0,0,128,24h-1.07A104,104,0,0,0,24,128c0,43,26.58,79.06,69.36,94.17A32,32,0,0,0,136,192a16,16,0,0,1,16-16h46.21a31.81,31.81,0,0,0,31.2-24.88,104.43,104.43,0,0,0,2.59-24A103.28,103.28,0,0,0,200.77,53.89Zm13,93.71A15.89,15.89,0,0,1,198.21,160H152a32,32,0,0,0-32,32,16,16,0,0,1-21.31,15.07C62.49,194.3,40,164,40,128a88,88,0,0,1,87.09-88h.9a88.35,88.35,0,0,1,88,87.25A88.86,88.86,0,0,1,213.81,147.6ZM140,76a12,12,0,1,1-12-12A12,12,0,0,1,140,76ZM96,100A12,12,0,1,1,84,88,12,12,0,0,1,96,100Zm0,56a12,12,0,1,1-12-12A12,12,0,0,1,96,156Zm88-56a12,12,0,1,1-12-12A12,12,0,0,1,184,100Z\"/>", "book-open": "<path d=\"M232,48H160a40,40,0,0,0-32,16A40,40,0,0,0,96,48H24a8,8,0,0,0-8,8V200a8,8,0,0,0,8,8H96a24,24,0,0,1,24,24,8,8,0,0,0,16,0,24,24,0,0,1,24-24h72a8,8,0,0,0,8-8V56A8,8,0,0,0,232,48ZM96,192H32V64H96a24,24,0,0,1,24,24V200A39.81,39.81,0,0,0,96,192Zm128,0H160a39.81,39.81,0,0,0-24,8V88a24,24,0,0,1,24-24h64Z\"/>", "info": "<path d=\"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm16-40a8,8,0,0,1-8,8,16,16,0,0,1-16-16V128a8,8,0,0,1,0-16,16,16,0,0,1,16,16v40A8,8,0,0,1,144,176ZM112,84a12,12,0,1,1,12,12A12,12,0,0,1,112,84Z\"/>", "x": "<path d=\"M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z\"/>", "check": "<path d=\"M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z\"/>", "chat-circle": "<path d=\"M128,24A104,104,0,0,0,36.18,176.88L24.83,210.93a16,16,0,0,0,20.24,20.24l34.05-11.35A104,104,0,1,0,128,24Zm0,192a87.87,87.87,0,0,1-44.06-11.81,8,8,0,0,0-6.54-.67L40,216,52.47,178.6a8,8,0,0,0-.66-6.54A88,88,0,1,1,128,216Z\"/>", "note-pencil": "<path d=\"M229.66,58.34l-32-32a8,8,0,0,0-11.32,0l-96,96A8,8,0,0,0,88,128v32a8,8,0,0,0,8,8h32a8,8,0,0,0,5.66-2.34l96-96A8,8,0,0,0,229.66,58.34ZM124.69,152H104V131.31l64-64L188.69,88ZM200,76.69,179.31,56,192,43.31,212.69,64ZM224,128v80a16,16,0,0,1-16,16H48a16,16,0,0,1-16-16V48A16,16,0,0,1,48,32h80a8,8,0,0,1,0,16H48V208H208V128a8,8,0,0,1,16,0Z\"/>", "share-network": "<path d=\"M176,160a39.89,39.89,0,0,0-28.62,12.09l-46.1-29.63a39.8,39.8,0,0,0,0-28.92l46.1-29.63a40,40,0,1,0-8.66-13.45l-46.1,29.63a40,40,0,1,0,0,55.82l46.1,29.63A40,40,0,1,0,176,160Zm0-128a24,24,0,1,1-24,24A24,24,0,0,1,176,32ZM64,152a24,24,0,1,1,24-24A24,24,0,0,1,64,152Zm112,72a24,24,0,1,1,24-24A24,24,0,0,1,176,224Z\"/>", "warning-circle": "<path d=\"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm-8-80V80a8,8,0,0,1,16,0v56a8,8,0,0,1-16,0Zm20,36a12,12,0,1,1-12-12A12,12,0,0,1,140,172Z\"/>", "question": "<path d=\"M140,180a12,12,0,1,1-12-12A12,12,0,0,1,140,180ZM128,72c-22.06,0-40,16.15-40,36v4a8,8,0,0,0,16,0v-4c0-11,10.77-20,24-20s24,9,24,20-10.77,20-24,20a8,8,0,0,0-8,8v8a8,8,0,0,0,16,0v-.72c18.24-3.35,32-17.9,32-35.28C168,88.15,150.06,72,128,72Zm104,56A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z\"/>", "bell-ringing": "<path d=\"M224,71.1a8,8,0,0,1-10.78-3.42,94.13,94.13,0,0,0-33.46-36.91,8,8,0,1,1,8.54-13.54,111.46,111.46,0,0,1,39.12,43.09A8,8,0,0,1,224,71.1ZM35.71,72a8,8,0,0,0,7.1-4.32A94.13,94.13,0,0,1,76.27,30.77a8,8,0,1,0-8.54-13.54A111.46,111.46,0,0,0,28.61,60.32,8,8,0,0,0,35.71,72Zm186.1,103.94A16,16,0,0,1,208,200H167.2a40,40,0,0,1-78.4,0H48a16,16,0,0,1-13.79-24.06C43.22,160.39,48,138.28,48,112a80,80,0,0,1,160,0C208,138.27,212.78,160.38,221.81,175.94ZM150.62,200H105.38a24,24,0,0,0,45.24,0ZM208,184c-10.64-18.27-16-42.49-16-72a64,64,0,0,0-128,0c0,29.52-5.38,53.74-16,72Z\"/>", "chat-circle-text": "<path d=\"M168,112a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,112Zm-8,24H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16Zm72-8A104,104,0,0,1,79.12,219.82L45.07,231.17a16,16,0,0,1-20.24-20.24l11.35-34.05A104,104,0,1,1,232,128Zm-16,0A88,88,0,1,0,51.81,172.06a8,8,0,0,1,.66,6.54L40,216,77.4,203.53a7.85,7.85,0,0,1,2.53-.42,8,8,0,0,1,4,1.08A88,88,0,0,0,216,128Z\"/>"};
+
+const $ = (s) => document.querySelector(s);
+function ic(name, cls) {
+  const body = ICONS[name] || '';
+  return `<svg class="ic ${cls || ''}" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">${body}</svg>`;
+}
+function hex2rgb(h){ h = h.replace('#',''); return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16)]; }
+function rgb2hex(a){ return '#' + a.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2,'0')).join(''); }
+function mix(a, b, t){ const A = hex2rgb(a), B = hex2rgb(b); return rgb2hex(A.map((v,i) => v + (B[i] - v) * t)); }
+function rgba(h, a){ const A = hex2rgb(h); return 'rgba(' + A[0] + ',' + A[1] + ',' + A[2] + ',' + a + ')'; }
+
+const THEMES = [
+  { id:'violet', name:'鸢尾紫', tag:'品牌默认', accent:'#5A3CD6', hi:'#9A80FF', deep:'#35208F', bg:'#F3F2FB' },
+  { id:'ocean',  name:'海盐蓝', tag:'清爽冷静', accent:'#1767E8', hi:'#66A6FF', deep:'#0B3E9E', bg:'#F1F5FC' },
+  { id:'mint',   name:'薄荷青', tag:'轻盈通透', accent:'#0C9188', hi:'#56D4C8', deep:'#065C57', bg:'#EDF7F5' },
+  { id:'sunset', name:'落日橙', tag:'温暖高能', accent:'#DD5A22', hi:'#FFA46C', deep:'#98360F', bg:'#FCF3ED' },
+  { id:'sakura', name:'樱粉',   tag:'柔和个性', accent:'#C93A82', hi:'#F584B9', deep:'#871C52', bg:'#FBF1F6' },
+  { id:'forest', name:'森野绿', tag:'自然护眼', accent:'#218153', hi:'#65C08D', deep:'#114E2E', bg:'#EFF7F2' },
+  { id:'berry',  name:'莓果红', tag:'鲜明热烈', accent:'#BE2F48', hi:'#F0768A', deep:'#7F1A2C', bg:'#FBF1F2' },
+  { id:'indigo', name:'星夜靛', tag:'深邃夜感', accent:'#3F4FDB', hi:'#8C97FF', deep:'#242D95', bg:'#F1F2FC' }
+];
+const CATS = [
+  ['blue','通知'], ['cyan','日程'], ['green','完成'], ['amber','提醒'],
+  ['orange','语音'], ['red','紧急'], ['pink','人物'], ['violet','灵感']
+];
+const CAT_LIGHT = { blue:'#2F7CF6', cyan:'#0D9BA8', green:'#1FA36B', amber:'#E39408', orange:'#E75E24', red:'#E5484D', pink:'#D94897', violet:'#7257E8' };
+const CAT_DARK  = { blue:'#6FA6FF', cyan:'#4ED0DB', green:'#5CD69B', amber:'#F4BE55', orange:'#FF8F5E', red:'#FF7D82', pink:'#F58AC2', violet:'#A996FF' };
+const TABS = [
+  { id:'home', label:'首页', icon:'house' },
+  { id:'tasks', label:'待办', icon:'clipboard-text' },
+  { id:'insights', label:'洞察', icon:'squares-four' },
+  { id:'chat', label:'AI 助理', icon:'chat-circle-dots' },
+  { id:'profile', label:'我的', icon:'user' },
+  { id:'spec', label:'设计规范', icon:'palette' }
+];
+
+const state = { device:'phone', screen:'home', theme:'violet', mode:'light', content:'data' };
+
+function applyTokens(){
+  const t = THEMES.find(x => x.id === state.theme);
+  const dark = state.mode === 'dark';
+  const base = t.accent, hi = t.hi, deep = t.deep;
+  const set = (k, v) => document.documentElement.style.setProperty(k, v);
+
+  // 主题光面：亮/暗各自定义清晰的主色层级
+  set('--accent', base);
+  set('--accent-hi', hi);
+  set('--accent-deep', deep);
+  set('--accent-ink', dark ? mix(base, '#FFFFFF', .55) : mix(base, '#000000', .08));
+  set('--accent-soft', dark ? mix(base, '#1B1C25', .78) : mix(base, '#FFFFFF', .88));
+  set('--accent-glow', rgba(dark ? hi : base, dark ? .46 : .42));
+
+  const bg = dark ? mix(base, '#0C0D13', .91) : t.bg;
+  set('--bg', bg);
+  set('--sheet', dark ? rgba(mix(base, '#1B1C24', .95), .78) : 'rgba(255,255,255,.82)');
+  set('--sheet2', dark ? 'rgba(255,255,255,.075)' : 'rgba(240,241,247,.92)');
+  set('--card-border', dark ? 'rgba(255,255,255,.075)' : 'rgba(255,255,255,.74)');
+  set('--ink', dark ? '#F5F6F9' : '#111217');
+  set('--ink2', dark ? '#B7BAC7' : '#5B5E6B');
+  set('--ink3', dark ? '#85899A' : '#9093A1');
+  set('--line', dark ? 'rgba(255,255,255,.085)' : 'rgba(17,18,26,.07)');
+
+  // 玻璃层
+  set('--glass', dark ? 'rgba(28,30,40,.56)' : 'rgba(255,255,255,.58)');
+  set('--glass-strong', dark ? 'rgba(22,23,32,.78)' : 'rgba(255,255,255,.80)');
+  set('--glass-border', dark ? 'rgba(255,255,255,.13)' : 'rgba(255,255,255,.74)');
+  set('--glass-hi', dark ? 'rgba(255,255,255,.16)' : 'rgba(255,255,255,.94)');
+  set('--shadow-sm', dark
+    ? '0 1px 2px rgba(0,0,0,.35),0 10px 22px -12px rgba(0,0,0,.62)'
+    : '0 1px 2px rgba(18,20,40,.05),0 8px 20px -12px rgba(18,20,40,.16)');
+  set('--shadow-glass', dark
+    ? '0 20px 44px -16px rgba(0,0,0,.78),0 2px 8px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.15),inset 0 0 0 .5px rgba(255,255,255,.05)'
+    : '0 18px 40px -14px rgba(18,20,40,.26),0 3px 10px rgba(18,20,40,.07),inset 0 1px 0 rgba(255,255,255,.92),inset 0 0 0 .5px rgba(255,255,255,.45)');
+  set('--tab-on', dark
+    ? 'linear-gradient(180deg,rgba(255,255,255,.19),rgba(255,255,255,.075))'
+    : 'linear-gradient(180deg,rgba(255,255,255,.98),rgba(255,255,255,.68))');
+  set('--tab-on-shadow', dark
+    ? '0 2px 8px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.18)'
+    : '0 2px 8px rgba(18,20,40,.11),inset 0 1px 0 #fff,0 0 0 .5px rgba(18,20,40,.04)');
+
+  // 环境底光（壁纸一样的光场）
+  set('--glow-a', rgba(hi, dark ? .24 : .20));
+  set('--glow-b', rgba(dark ? '#5E8CFF' : hi, dark ? .12 : .075));
+  set('--glow-c', rgba(base, dark ? .16 : .10));
+
+  // 固定分类色：浅色稳重、深色提亮
+  const cats = dark ? CAT_DARK : CAT_LIGHT;
+  Object.keys(cats).forEach(k => set('--cat-' + k, cats[k]));
+  set('--ok', cats.green);
+  set('--warn', cats.amber);
+  set('--danger', cats.red);
+  set('--ok-bg', dark ? rgba(cats.green,.14) : rgba(CAT_LIGHT.green,.1));
+  set('--warn-bg', dark ? rgba(cats.amber,.14) : rgba(CAT_LIGHT.amber,.11));
+  set('--danger-bg', dark ? rgba(cats.red,.14) : rgba(CAT_LIGHT.red,.1));
+
+  document.body.dataset.mode = state.mode;
+  return { t, dark };
+}
+function themeColors(t){
+  const dark = state.mode === 'dark';
+  return {
+    dark,
+    bg: dark ? mix(t.accent, '#0D0E14', .88) : t.bg,
+    hero: `linear-gradient(148deg,${t.hi},${t.accent} 46%,${t.deep} 114%)`,
+    sheet: dark ? rgba(mix(t.accent, '#232531', .93), .88) : 'rgba(255,255,255,.86)'
+  };
+}
+
+/* ===================== 外壳 ===================== */
+function sbar(){
+  return `<div class="sbar"><span class="num">9:41</span><span class="sb-r"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="sb-net">5G</span><span class="battery"><b></b></span></span></div>`;
+}
+function tabbar(active){
+  const items = TABS.filter(t => t.id !== 'spec');
+  return `<nav class="tabbar">${items.map(t => `<div class="ti ${t.id === active ? 'on' : ''}">${ic(t.icon)}<span>${t.label}</span></div>`).join('')}</nav>`;
+}
+function phoneShell(inner, active){
+  return `<div class="device phone"><div class="screen">${sbar()}${inner}${tabbar(active)}<i class="home-ind"></i></div></div>`;
+}
+function rail(active){
+  const items = TABS.filter(t => t.id !== 'spec');
+  return `<aside class="t-rail"><div class="rail-mark">言</div><div class="rail-nav">${items.map(t => `<div class="rail-item ${t.id === active ? 'on' : ''}">${ic(t.icon)}<span>${t.label}</span></div>`).join('')}</div><div class="rail-foot">${ic('shield-check')}<span>本地</span></div></aside>`;
+}
+function tabletShell(active, inner){
+  return `<div class="device tablet"><div class="screen">${sbar()}<div class="tbody">${rail(active)}<main class="t-main">${inner}</main></div></div></div>`;
+}
+
+/* ===================== 通用片段 ===================== */
+function focusCard(){
+  return `<section class="liquid focus">
+    <span class="orb"></span><span class="orb small"></span>
+    <div class="focus-top"><span class="gchip">${ic('clock')}今天 15:00 截止</span><span class="focus-more">${ic('caret-right')}</span></div>
+    <h2 class="focus-title">把大创中期报告交到实验楼 302</h2>
+    <div class="focus-meta"><span>张老师 · 班级通知群</span><span class="focus-link">查看待办${ic('arrow-bend-up-right')}</span></div>
+  </section>`;
+}
+function cmdCard(){
+  const items = [['2','待办'],['5','已完成'],['18','本周情报']];
+  return `<div class="sheet cmd-card">
+    <div class="cmd-import">
+      <span class="tile solid blue s42">${ic('clipboard-text')}</span>
+      <div class="grow"><div class="row-t">导入群消息</div><div class="row-s">粘贴文本、语音或截图</div></div>
+      <button class="pill-btn">导入</button>
+    </div>
+    <div class="cmd-stats">${items.map(it => `<div class="stat"><b class="num">${it[0]}</b><span>${it[1]}</span></div>`).join('')}</div>
+  </div>`;
+}
+function intelRow(color, icon, title, text, meta, tag){
+  const c = `var(--cat-${color})`;
+  return `<div class="irow">
+    <span class="tile s42 ${color}">${ic(icon)}</span>
+    <div class="grow">
+      <div class="irow-t">${title}</div>
+      <div class="irow-p">${text}</div>
+      <div class="irow-m"><span>${meta}</span><span style="display:inline-flex;align-items:center;gap:4px"><i class="tag-dot" style="--c:${c}"></i><span class="tag-col" style="--c:${c}">${tag}</span></span></div>
+    </div>
+  </div>`;
+}
+function chipbar(){
+  return `<div class="chipbar"><button class="fchip on">全部</button><button class="fchip">@我 1</button><button class="fchip">待办 2</button><button class="fchip">日程 1</button></div>`;
+}
+function intelSheet(){
+  return `<div class="sheet intel-sheet">
+    ${intelRow('red','bell','大创中期报告今天 15:00 截止','张老师：周五下午 3 点前交到实验楼 302，记得带签字页。','班级通知群 · 12:04','@我')}
+    ${intelRow('blue','clipboard-text','明天班会后提交实验报告','学习委员：电子版发邮箱，纸质版带到教室，别忘带 U 盘。','学习委员 · 09:26','待办')}
+    ${intelRow('amber','calendar-blank','周五 14:00 图书馆研讨间预约成功','12 月 27 日 14:00–16:00，图书馆 4 楼 A-406，6 人。','图书馆 · 08:15','日程')}
+  </div>`;
+}
+function homeTaskRow(title, meta, overdue){
+  return `<div class="htask">
+    <span class="htick" style="border-color:${overdue ? 'var(--cat-red)' : 'var(--cat-amber)'}"></span>
+    <div class="grow">
+      <div class="htask-t">${title}</div>
+      <div class="htask-m"><span>${meta}</span>${overdue ? `<span class="flagpill" style="--c:var(--cat-red)">逾期 1 天</span>` : ''}</div>
+    </div>
+  </div>`;
+}
+
+/* ===================== 首页 ===================== */
+function homePhone(){
+  return phoneShell(`<div class="scroll">
+    <div class="page-top">
+      <div><div class="h1">今天</div><div class="sub">12月25日 周五 · 3 条新情报</div></div>
+      <div class="top-actions"><button class="iconbtn">${ic('bell')}</button><button class="iconbtn solid">${ic('user')}</button></div>
+    </div>
+    ${focusCard()}
+    ${cmdCard()}
+    <div class="sec-head"><span>今日情报</span><span class="sec-more">已从 4 个群整理</span></div>
+    ${chipbar()}
+    ${intelSheet()}
+  </div>`, 'home');
+}
+function weekBand(){
+  const data = [['一',12],['二',18],['三',9],['四',22],['五',14,true],['六',0,'future'],['日',0,'future']];
+  const max = 22;
+  return `<section class="sheet week-band">
+    <div class="wb-head"><b>本周节奏</b><span>每天提炼的情报条数 · 今天 14 条</span></div>
+    <div class="wbars">${data.map(d => `<div class="wcol ${d[2] === true ? 'today' : ''}"><span class="wval">${d[1] === 0 ? '—' : d[1]}</span><div class="wtrack"><i class="wbar ${d[2] === true ? 'today' : d[2] === 'future' ? 'future' : ''}" style="height:${d[1] ? Math.round(d[1] / max * 100) : 4}%"></i></div><span class="wlab">${d[0]}</span></div>`).join('')}</div>
+  </section>`;
+}
+function homeTablet(){
+  return tabletShell('home', `<div class="t-scroll"><div class="home-t">
+    <div class="col-l">
+      <div class="page-top">
+        <div><div class="h1">今天</div><div class="sub">12月25日 周五 · 3 条新情报</div></div>
+        <div class="top-actions"><button class="iconbtn">${ic('bell')}</button><button class="iconbtn solid">${ic('user')}</button></div>
+      </div>
+      ${focusCard()}
+      ${cmdCard()}
+      <section class="home-task-card">
+        <div class="sec-head"><span>今天要做</span><span class="sec-more">2 项待办</span></div>
+        <div class="list-sheet">
+          ${homeTaskRow('整理高数第三章错题','21:00 · @学习委员', false)}
+          ${homeTaskRow('把大创中期报告发给张老师','昨天 18:00 · 实验楼 302', true)}
+          <div class="hcard-foot"><span>查看全部待办</span>${ic('arrow-bend-up-right')}</div>
+        </div>
+      </section>
+    </div>
+    <div class="col-r">
+      <div class="sec-head"><span>今日情报</span><span class="sec-more">已从 4 个群整理</span></div>
+      ${chipbar()}
+      ${intelSheet()}
+      ${weekBand()}
+    </div>
+  </div></div>`);
+}
+
+/* ===================== 待办 ===================== */
+const WEEK = [['一','21'],['二','22'],['三','23'],['四','24'],['五','25'],['六','26'],['日','27']];
+function weekStrip(){
+  return `<div class="week">${WEEK.map(d => `<div class="wday ${d[1] === '25' ? 'on' : ''}"><span>${d[0]}</span><b class="num">${d[1]}</b></div>`).join('')}</div>`;
+}
+function taskRow(title, meta, opts){
+  opts = opts || {};
+  return `<div class="task ${opts.done ? 'done' : ''}">
+    <span class="tick ${opts.done ? 'done' : ''}">${opts.done ? ic('check') : ''}</span>
+    <div class="grow"><div class="tt">${title}</div><div class="tm"><span>${meta}</span>${opts.flag ? `<span class="flagpill" style="--c:var(--cat-${opts.flagColor || 'red'})">${opts.flag}</span>` : ''}</div></div>
+  </div>`;
+}
+function taskGroups(){
+  return `<div class="sec-label" style="--c:var(--cat-red)"><span>已逾期</span><span>1</span></div>
+  <div class="sheet">${taskRow('把大创中期报告发给张老师','昨天 18:00 · 实验楼 302',{flag:'逾期 1 天',flagColor:'red'})}</div>
+  <div class="sec-label" style="--c:var(--cat-amber)"><span>今天</span><span>1</span></div>
+  <div class="sheet">${taskRow('整理高数第三章错题','21:00 · @学习委员',{flag:'重要',flagColor:'amber'})}</div>
+  <div class="sec-label" style="--c:var(--cat-green)"><span>已完成</span><span>3</span></div>
+  <div class="sheet">
+    ${taskRow('预约图书馆研讨间','12月23日 10:00',{done:true})}
+    ${taskRow('提交实验报告电子版','12月22日 16:30',{done:true})}
+  </div>`;
+}
+function emptyTasks(){
+  return `<div class="empty"><div class="empty-art">${ic('check-circle')}</div><h3>还没有待办</h3><p>把群消息粘贴进来，时间、地点和待办会自动整理好。</p><button class="btn soft sm">${ic('clipboard-text')}从群消息导入</button></div>`;
+}
+function tasksSub(){
+  return state.content === 'data' ? '2 项未完成 · 1 项已逾期' : '还没有待办 · 从群消息导入';
+}
+function tasksPhone(){
+  return phoneShell(`<div class="scroll">
+    <div class="page-top">
+      <div><div class="h1">待办</div><div class="sub">${tasksSub()}</div></div>
+      <button class="iconbtn solid">${ic('plus')}</button>
+    </div>
+    ${weekStrip()}
+    <div class="uline-tabs"><span class="utab on">全部</span><span class="utab">今天</span><span class="utab">已完成</span></div>
+    ${state.content === 'data' ? taskGroups() : emptyTasks()}
+  </div>`, 'tasks');
+}
+function taskDetail(){
+  return `<div class="detail-wrap">
+    <span class="detail-kicker">${ic('warning-circle')}待办详情 · 已逾期</span>
+    <h2 class="detail-title">把大创中期报告发给张老师</h2>
+    <div class="detail-flags">
+      <span class="dflag" style="--c:var(--cat-red)">已逾期 1 天</span>
+      <span class="dflag" style="--c:var(--cat-amber)">重要</span>
+      <span class="dflag neutral">来自 班级通知群</span>
+    </div>
+    <div class="detail-grid">
+      <div class="detail-col">
+        <section class="dcard grow-card">
+          <h4>${ic('clock')}时间与地点</h4>
+          <div class="drow"><span class="dk">截止</span><span class="dv">12 月 24 日 18:00</span></div>
+          <div class="drow"><span class="dk">地点</span><span class="dv">实验楼 302</span></div>
+          <div class="drow"><span class="dk">提醒</span><span class="dv">提前 1 小时</span></div>
+          <div class="drow"><span class="dk">创建</span><span class="dv">12 月 22 日 20:10</span></div>
+        </section>
+        <section class="dcard grow-card">
+          <h4>${ic('check-circle')}执行清单<span class="hright">1 / 3</span></h4>
+          <div class="dcheck done"><span class="hcheck">${ic('check')}</span>打印签字页</div>
+          <div class="dcheck"><span class="hcheck"></span>装订报告</div>
+          <div class="dcheck"><span class="hcheck"></span>提交给张老师</div>
+        </section>
+      </div>
+      <div class="detail-col">
+        <section class="dcard accent">
+          <h4>${ic('chat-circle-text')}原始消息</h4>
+          <p class="dquote">张老师：大创中期报告周五下午 3 点前交到实验楼 302，电子版发我邮箱，纸质版记得签字。</p>
+        </section>
+        <section class="dcard grow-card">
+          <h4>${ic('note-pencil')}备注</h4>
+          <p class="dsummary">先打印签字页，再装订。报告在电脑桌面「大创中期」文件夹。</p>
+          <div class="dattach"><span class="tile s28 blue">${ic('clipboard-text')}</span><div class="grow"><b>大创中期报告_v3.docx</b><span>2.4 MB · 桌面 / 大创中期</span></div></div>
+        </section>
+      </div>
+    </div>
+    <div class="d-actions">
+      <button class="btn solid">${ic('check')}标记完成</button>
+      <button class="btn soft">${ic('clock')}改到明天</button>
+      <button class="btn ghost">${ic('calendar-blank')}加入日历</button>
+      <button class="link-danger" title="删除">${ic('trash')}</button>
+    </div>
+  </div>`;
+}
+function emptyDetail(){
+  return `<div class="empty-detail"><div class="empty" style="padding-top:0"><div class="empty-art">${ic('note-pencil')}</div><h3>选择一项待办查看详情</h3><p>这里会显示时间、地点、来源消息和可执行操作。</p></div></div>`;
+}
+function tasksTablet(){
+  return tabletShell('tasks', `<div class="todo-t">
+    <section class="tl-pane">
+      <div class="page-top">
+        <div><div class="h1">待办</div><div class="sub">${tasksSub()}</div></div>
+        <button class="iconbtn solid">${ic('plus')}</button>
+      </div>
+      ${weekStrip()}
+      <div class="uline-tabs"><span class="utab on">全部</span><span class="utab">今天</span><span class="utab">已完成</span></div>
+      ${state.content === 'data' ? taskGroups() : emptyTasks()}
+    </section>
+    <section class="tr-pane">${state.content === 'data' ? taskDetail() : emptyDetail()}</section>
+  </div>`);
+}
+
+/* ===================== 洞察 ===================== */
+const INS_DATA = {
+  total: 128, bars: [38,52,44,68,58,74,62,88,70,92,66,78,54,84], peak: 9,
+  todo: 12, rate: 67, streak: 5,
+  donut: [['早 5–11 点',42,'var(--accent)'],['午 11–18 点',54,'var(--cat-amber)'],['晚 18–5 点',32,'var(--cat-blue)']],
+  heat: [1,2,1,0,3,2,1, 2,3,2,1,4,3,2, 1,2,4,2,3,1,2, 0,1,2,3,2,4,1],
+  source: [['群聊',76,'var(--cat-blue)'],['私聊',34,'var(--cat-green)'],['系统通知',18,'var(--cat-amber)']],
+  insight: '你最容易被打断的时间是下午 2–4 点。把免打扰开在这段时间，大约能少处理 4 成无关消息。'
+};
+const INS_EMPTY = {
+  total: 0, bars: [0,0,0,0,0,0,0,0,0,0,0,0,0,0], peak: 0,
+  todo: 0, rate: 0, streak: 0,
+  donut: [['早 5–11 点',0,'var(--accent)'],['午 11–18 点',0,'var(--cat-amber)'],['晚 18–5 点',0,'var(--cat-blue)']],
+  heat: [0,0,0,0,0,0,0, 0,0,0,0,0,0,0, 0,0,0,0,0,0,0, 0,0,0,0,0,0,0],
+  source: [['群聊',0,'var(--cat-blue)'],['私聊',0,'var(--cat-green)'],['系统通知',0,'var(--cat-amber)']],
+  insight: '导入第一条群消息后，这里会开始生成你的洞察。所有统计只在本机完成。'
+};
+function insightHero(d){
+  const max = Math.max.apply(null, d.bars.concat([1]));
+  return `<section class="liquid hero-liquid">
+    <span class="orb"></span><span class="orb small"></span>
+    <div class="hk">近 30 天提炼</div>
+    <div class="hnum"><b>${d.total}</b><span>条情报</span></div>
+    <div class="hbars">${d.bars.map(v => `<i class="${v < 50 ? 'dim' : ''}" style="height:${v === 0 ? 4 : Math.max(10, Math.round(v / max * 100))}%"></i>`).join('')}</div>
+    <div class="hfoot"><span>${d.total === 0 ? '还没有数据' : '最忙 12月18日 · 9 条'}</span><span>近 14 天</span></div>
+    <div class="hero-strip">
+      <div class="hstat"><b>${d.todo}</b><span>待办</span></div>
+      <div class="hstat"><b>${d.rate}%</b><span>完成率</span></div>
+      <div class="hstat"><b>${d.streak}</b><span>连续活跃 · 天</span></div>
+    </div>
+  </section>`;
+}
+function donutCard(d){
+  const total = d.donut.reduce((s,x) => s + x[1], 0);
+  const C = 2 * Math.PI * 46;
+  let acc = 0;
+  const segs = d.donut.map(it => {
+    const len = total ? (it[1] / total) * C : 0;
+    const off = acc; acc += len;
+    if (!len) return '';
+    return `<circle cx="60" cy="60" r="46" fill="none" stroke="${it[2]}" stroke-width="15" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}"></circle>`;
+  }).join('');
+  return `<section class="sheet card donut-card">
+    <div class="card-h"><div><div class="card-t">消息时段</div><div class="card-s">看看消息都在什么时候进来</div></div></div>
+    <div class="donut">
+      <div class="donut-wrap">
+        <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="46" fill="none" stroke="var(--sheet2)" stroke-width="15"></circle>${segs}</svg>
+        <div class="donut-c"><b>${total}</b><span>条情报</span></div>
+      </div>
+      <div class="legend">${d.donut.map(it => {
+        const pct = total ? Math.round(it[1] / total * 100) : 0;
+        return `<div class="lg-row"><i class="lg-dot" style="background:${it[2]}"></i><span class="lg-label">${it[0]}</span><span class="lg-val"><b>${it[1]}</b><small>${pct}%</small></span></div>`;
+      }).join('')}</div>
+    </div>
+  </section>`;
+}
+function heatCard(d){
+  const op = [0.12, 0.28, 0.5, 0.74, 1];
+  return `<section class="sheet card heat-card">
+    <div class="card-h"><div><div class="card-t">近 30 天活跃度</div><div class="card-s">颜色越深，当天提炼的情报越多</div></div></div>
+    <div class="heat">${d.heat.map(v => v === 0 ? `<i style="background:var(--sheet2);box-shadow:none"></i>` : `<i style="opacity:${op[v]}"></i>`).join('')}</div>
+    <div class="heat-axis"><span>11月26日</span><span>12月25日</span></div>
+  </section>`;
+}
+function sourceCard(d){
+  const maxS = Math.max.apply(null, d.source.map(x => x[1]).concat([1]));
+  return `<section class="sheet card source-card">
+    <div class="card-h"><div><div class="card-t">情报来源</div><div class="card-s">来自哪里的消息最多</div></div></div>
+    ${d.source.map(it => `<div class="brow"><span class="blabel">${it[0]}</span><span class="btrack"><span class="bfill" style="--c:${it[2]};width:${d.total ? Math.round(it[1] / maxS * 100) : 0}%"></span></span><span class="bval">${it[1]}</span></div>`).join('')}
+  </section>`;
+}
+function callout(d){
+  return `<div class="callout"><span class="tile s42 amber">${ic('lightbulb')}</span><div class="grow"><div class="lab">一句话总结</div><p>${d.insight}</p></div></div>`;
+}
+function rangeSeg(){
+  return `<div class="pseg"><span>7天</span><span class="on">30天</span><span>全部</span></div>`;
+}
+function insightsPhone(){
+  const d = state.content === 'data' ? INS_DATA : INS_EMPTY;
+  return phoneShell(`<div class="scroll">
+    <div class="page-top">
+      <div><div class="h1">洞察</div><div class="sub">过去 30 天 · 只统计这台设备</div></div>
+      ${rangeSeg()}
+    </div>
+    ${insightHero(d)}
+    ${donutCard(d)}
+    ${heatCard(d)}
+    ${sourceCard(d)}
+    ${callout(d)}
+  </div>`, 'insights');
+}
+function insightsTablet(){
+  const d = state.content === 'data' ? INS_DATA : INS_EMPTY;
+  return tabletShell('insights', `<div class="t-scroll"><div class="ins-t">
+    <div class="col-l">
+      <div class="page-top">
+        <div><div class="h1">洞察</div><div class="sub">过去 30 天 · 只统计这台设备</div></div>
+        ${rangeSeg()}
+      </div>
+      ${insightHero(d)}
+      ${heatCard(d)}
+    </div>
+    <div class="col-r">
+      ${donutCard(d)}
+      ${sourceCard(d)}
+      ${callout(d)}
+    </div>
+  </div></div>`);
+}
+
+/* ===================== AI 助理 ===================== */
+function promptRow(color, icon, text){
+  return `<div class="prompt"><span class="tile s34 ${color}">${ic(icon)}</span><span>${text}</span>${ic('caret-right','chev')}</div>`;
+}
+function brandStyle(){
+  return 'background:linear-gradient(150deg,var(--accent-hi),var(--accent) 50%,var(--accent-deep));color:#fff;box-shadow:0 12px 24px -12px var(--accent-glow),inset 0 1px 0 rgba(255,255,255,.42),inset 0 -1px 0 rgba(0,0,0,.14)';
+}
+function chatWelcomeHtml(){
+  return `<div class="chat-body"><div class="chat-welcome">
+    <span class="tile s54" style="${brandStyle()}">${ic('chat-circle-dots')}</span>
+    <h2>问问我，<br>群里都说过什么。</h2>
+    <p>只在你本机的消息里查找，不联网、不上传。</p>
+    <div class="sheet prompt-list">
+      ${promptRow('blue','note-pencil','帮我总结今天的任务')}
+      ${promptRow('green','check-circle','我还有哪些没完成？')}
+      ${promptRow('amber','chat-circle-text','谁最近找过我？')}
+    </div>
+    <div class="prompt-note">${ic('lock-key')}检索、提炼和回答都在本机完成</div>
+  </div></div>`;
+}
+function chatMessagesHtml(){
+  return `<div class="chat-body msgs">
+    <div class="msg me"><div class="bubble-me">帮我总结今天的任务</div></div>
+    <div class="msg">
+      <span class="tile s28" style="${brandStyle()}">${ic('chat-circle-dots')}</span>
+      <div class="grow">
+        <div class="bubble-ai">今天共提炼 3 条情报，其中待办 1 项：<br>· 15:00 前把大创中期报告交到实验楼 302<br>· 明天班会后交实验报告，记得带 U 盘<br>· 周五 14:00 图书馆 A-406 研讨间</div>
+        <div class="msg-actions"><span class="mact">${ic('microphone')}朗读</span><span class="mact">${ic('clipboard-text')}设为待办</span><span class="mact">${ic('calendar-blank')}加日程</span><span class="mact">${ic('info')}检索 3 条</span></div>
+      </div>
+    </div>
+    <div class="msg me"><div class="bubble-me">谁最近找过我？</div></div>
+    <div class="msg">
+      <span class="tile s28" style="${brandStyle()}">${ic('chat-circle-dots')}</span>
+      <div class="grow">
+        <div class="bubble-ai">最近 24 小时有 2 人 @你：学习委员（09:26，实验报告）和张老师（昨天 20:14，大创中期报告）。</div>
+        <div class="msg-actions"><span class="mact">${ic('microphone')}朗读</span><span class="mact">${ic('info')}检索 2 条</span></div>
+      </div>
+    </div>
+  </div>`;
+}
+function chatInput(){
+  return `<div class="chat-inputwrap"><div class="cinput">
+    <span class="ph">问问我消息库里的事…</span>
+    <button class="cbtn ghost">${ic('microphone')}</button>
+    <button class="cbtn send">${ic('paper-plane-tilt')}</button>
+  </div></div>`;
+}
+function chatPhone(){
+  return phoneShell(`<div class="chat-page">
+    <div class="chat-head"><div class="chat-title">AI 助理</div><div class="top-actions"><button class="iconbtn">${ic('list')}</button><button class="iconbtn">${ic('plus')}</button></div></div>
+    ${state.content === 'empty' ? chatWelcomeHtml() : chatMessagesHtml()}
+    ${chatInput()}
+  </div>`, 'chat');
+}
+function chatContext(){
+  if (state.content === 'empty') {
+    return `<aside class="t-context">
+      <div class="tc-head"><b>本地消息库</b></div>
+      <div class="tc-sub">导入群消息后，助理会在这里标出每条回答的来源。</div>
+      <div class="tc-stat">
+        <div class="tc-srow"><span>已导入群聊</span><b>4</b></div>
+        <div class="tc-srow"><span>已沉淀情报</span><b>128</b></div>
+        <div class="tc-srow"><span>整理出待办</span><b>12</b></div>
+      </div>
+      <div class="tc-foot">${ic('shield-check')}仅本机检索 · 未上传云端</div>
+    </aside>`;
+  }
+  const refs = [
+    ['blue','chat-circle-text','张老师 · 班级通知群','12:04','大创中期报告周五下午 3 点前交到实验楼 302，纸质版记得签字。'],
+    ['green','check-circle','学习委员','09:26','电子版发我邮箱，纸质版带到教室，别忘带 U 盘。'],
+    ['amber','calendar-blank','图书馆','08:15','12 月 27 日 14:00–16:00，图书馆 4 楼 A-406，6 人。']
+  ];
+  return `<aside class="t-context data">
+    <div class="tc-head"><b>本次引用</b><span class="tc-count">3 条</span></div>
+    <div class="tc-sub">来自本机消息 · 点击回到原文</div>
+    <div class="tc-list">${refs.map(r => `<div class="tc-item"><div class="tc-top"><span class="tile s28 ${r[0]}">${ic(r[1])}</span><span class="tc-src">${r[2]}</span><span class="tc-time">${r[3]}</span></div><div class="tc-quote">${r[4]}</div></div>`).join('')}</div>
+    <div class="tc-stat">
+      <div class="tc-srow"><span>覆盖群聊</span><b>4 个</b></div>
+      <div class="tc-srow"><span>上传云端</span><b>0 条</b></div>
+    </div>
+    <div class="tc-foot">${ic('shield-check')}仅本机检索 · 未上传云端</div>
+  </aside>`;
+}
+function chatTablet(){
+  const sessions = [
+    ['帮我总结今天的任务','刚刚 · 3 条情报',true],
+    ['谁最近找过我？','昨天 20:16',false],
+    ['大创中期报告要交什么','12月24日',false],
+    ['本周日程安排','12月22日',false]
+  ];
+  return tabletShell('chat', `<div class="chat-t">
+    <aside class="t-side">
+      <div class="h1">AI 助理</div>
+      <div class="side-sub">只与这台设备里的消息对话</div>
+      <button class="btn solid">${ic('plus')}新建对话</button>
+      <div class="side-sec"><span>历史会话</span><span>4</span></div>
+      ${sessions.map(s => `<div class="sess ${s[2] ? 'on' : ''}"><div class="st">${s[0]}</div><div class="sm">${s[1]}</div></div>`).join('')}
+      <div class="side-foot"><span class="tile s30 green">${ic('shield-check')}</span><div><b>本地消息库</b><span>检索在本机完成，不上传</span></div></div>
+    </aside>
+    <div class="chat-main"><div class="chat-inner">
+      <div class="chat-head"><div class="chat-title">${state.content === 'empty' ? '新对话' : '帮我总结今天的任务'}</div><div class="top-actions"><button class="iconbtn">${ic('list')}</button><button class="iconbtn solid">${ic('plus')}</button></div></div>
+      ${state.content === 'empty' ? chatWelcomeHtml() : chatMessagesHtml()}
+      ${chatInput()}
+    </div></div>
+    ${chatContext()}
+  </div>`);
+}
+
+/* ===================== 我的 ===================== */
+function profileCard(){
+  return `<section class="liquid profile-liquid">
+    <span class="orb"></span><span class="orb small"></span>
+    <div class="phead"><div class="pavatar">${ic('user')}</div><div class="grow"><div class="pname">本地账号</div><div class="psub">数据只存在这台设备</div></div></div>
+    <div class="pstats"><div class="pstat"><b>128</b><span>情报</span></div><div class="pstat"><b>12</b><span>待办</span></div><div class="pstat"><b>5</b><span>活跃天数</span></div></div>
+  </section>`;
+}
+function srow(color, icon, title, sub, right){
+  return `<div class="srow">
+    <span class="tile solid s30 ${color}">${ic(icon)}</span>
+    <div class="grow"><div class="srow-t">${title}</div>${sub ? `<div class="srow-s">${sub}</div>` : ''}</div>
+    ${right || ic('caret-right','chev')}
+  </div>`;
+}
+function themeCard(t){
+  const c = themeColors(t);
+  const on = state.theme === t.id;
+  return `<button type="button" class="tcard ${on ? 'on' : ''}" onclick="setTheme('${t.id}')">
+    <div class="tprev" style="background:${c.bg}">
+      <i class="tp-hero" style="background:${c.hero}"></i>
+      <i class="tp-sheet" style="background:${c.sheet}"></i>
+      <i class="tp-dock"></i>
+      <i class="tp-dot a"></i><i class="tp-dot b"></i>
+      ${on ? `<span class="tcheck">${ic('check')}</span>` : ''}
+    </div>
+    <div class="tname">${t.name}</div>
+  </button>`;
+}
+function profilePhone(){
+  const cur = THEMES.find(t => t.id === state.theme);
+  return phoneShell(`<div class="scroll">
+    <div class="page-top"><div><div class="h1">我的</div><div class="sub">本地账号 · 所有数据留在这台设备</div></div><div class="top-actions"><button class="iconbtn">${ic('list')}</button></div></div>
+    ${profileCard()}
+    <div class="sec-title">外观主题</div>
+    <div class="sheet theme-sheet">
+      <div class="theme-sheet-h"><span>主题色</span><span class="theme-cur">${cur.name}</span></div>
+      <div class="tgrid">${THEMES.map(themeCard).join('')}</div>
+      <div class="theme-foot"><span class="dots"><i style="background:var(--cat-blue)"></i><i style="background:var(--cat-cyan)"></i><i style="background:var(--cat-green)"></i><i style="background:var(--cat-amber)"></i><i style="background:var(--cat-red)"></i><i style="background:var(--cat-pink)"></i></span><span>分类色固定，换主题也保持多彩</span></div>
+    </div>
+    <div class="sec-title">安全与隐私</div>
+    <div class="list-sheet">
+      ${srow('blue','lock-key','应用锁','启动时需要指纹或密码','<span class="toggle on"><i></i></span>')}
+      ${srow('green','shield-check','隐私与安全中心','本地处理，不上传云端')}
+      ${srow('cyan','share-network','导出与备份','导出为 JSON 或加密备份')}
+    </div>
+    <div class="sec-title">更多</div>
+    <div class="list-sheet">
+      ${srow('amber','book-open','使用引导','三步学会导入群消息')}
+      ${srow('violet','info','关于轻言','版本 2.4.0','<span style="font-size:12.5px;color:var(--ink3)">2.4.0</span>')}
+      ${srow('red','trash','清空所有数据','删除本机全部情报与待办')}
+    </div>
+  </div>`, 'profile');
+}
+function bigThemeCard(t){
+  const c = themeColors(t);
+  const on = state.theme === t.id;
+  return `<button type="button" class="big-tcard ${on ? 'on' : ''}" onclick="setTheme('${t.id}')">
+    <div class="btprev" style="background:${c.bg};background-image:radial-gradient(90% 80% at 12% 0%,${rgba(t.hi,.30)},transparent 62%),radial-gradient(70% 70% at 100% 100%,${rgba(t.accent,.18)},transparent 62%)">
+      <i class="bp-hero" style="background:${c.hero}"></i>
+      <i class="bp-sheet" style="background:${c.sheet}"></i>
+      <i class="bp-dock"></i>
+      <i class="bp-dot a"></i><i class="bp-dot b"></i><i class="bp-dot c"></i>
+      ${on ? `<span class="bp-check">${ic('check')}</span>` : ''}
+    </div>
+    <div class="btname">${t.name}${on ? ic('check') : ''}</div>
+    <div class="bttag">${t.tag}</div>
+  </button>`;
+}
+function profileTablet(){
+  const menu = [
+    ['user','blue','账号与同步','本地模式'],
+    ['lock-key','green','安全与隐私','应用锁 · 备份'],
+    ['palette','violet','外观与主题','8 套主题色'],
+    ['share-network','cyan','导出与备份','JSON / 加密备份'],
+    ['info','amber','关于与更新','版本 2.4.0']
+  ];
+  return tabletShell('profile', `<div class="profile-t">
+    <aside class="menu-t">
+      <div class="liquid mini-profile">
+        <span class="orb"></span>
+        <div class="mp-head"><div class="mp-avatar">${ic('user')}</div><div class="grow"><div class="mp-name">本地账号</div><div class="mp-sub">数据只存在这台设备</div></div></div>
+        <div class="mp-stats"><span><b>128</b>情报</span><span><b>12</b>待办</span><span><b>5</b>活跃天</span></div>
+      </div>
+      ${menu.map((m,i) => `<div class="tmenu ${i === 2 ? 'on' : ''}"><span class="tile solid s34 ${m[1]}">${ic(m[0])}</span><div class="grow"><div class="mt">${m[2]}</div><div class="ms">${m[3]}</div></div>${ic('caret-right','chev')}</div>`).join('')}
+      <div class="menu-foot"><span>轻言 Whisper Pro</span><span class="num">v2.4.0</span></div>
+    </aside>
+    <section class="t-panel">
+      <div>
+        <div class="panel-title">外观与主题</div>
+        <div class="panel-sub">每套主题是一块「光面 + 底色」：主色光面负责焦点、按钮和选中态，壁纸底光负责氛围；分类色保持固定，画面不会只剩一个颜色。</div>
+      </div>
+      <div class="big-tgrid">${THEMES.map(bigThemeCard).join('')}</div>
+      <div class="sheet colors-card">
+        <div class="card-t">两套颜色，各司其职</div>
+        <div class="colors-desc">主题色负责底光、主光面和主按钮；8 个分类色固定用于内容图标、标签和图表，不随主题变化。深色模式会单独提亮分类色，避免发灰。</div>
+        <div class="cat-grid">${CATS.map(c => `<span class="cat-chip"><i style="--c:var(--cat-${c[0]})"></i>${c[1]}</span>`).join('')}</div>
+      </div>
+    </section>
+  </div>`);
+}
+
+/* ===================== 渲染 ===================== */
+function phoneFor(screen){
+  if (screen === 'tasks') return tasksPhone();
+  if (screen === 'insights') return insightsPhone();
+  if (screen === 'chat') return chatPhone();
+  if (screen === 'profile') return profilePhone();
+  return homePhone();
+}
+function tabletFor(screen){
+  if (screen === 'tasks') return `<div class="tablet-wrap">${tasksTablet()}</div>`;
+  if (screen === 'insights') return `<div class="tablet-wrap">${insightsTablet()}</div>`;
+  if (screen === 'chat') return `<div class="tablet-wrap">${chatTablet()}</div>`;
+  if (screen === 'profile') return `<div class="tablet-wrap">${profileTablet()}</div>`;
+  return `<div class="tablet-wrap">${homeTablet()}</div>`;
+}
+
+const NOTES = {
+  home: {
+    title: '首页 · 今天',
+    sub: '一屏只留一块主色「光面」，其余靠玻璃 Dock 与哑光纸卡分层。',
+    items: [
+      '底光：整屏是一层很淡的主题色壁纸光场 + 细颗粒；不再是死板的纯色底。',
+      '「今日焦点」改成同色系液体渐变（亮紫→深紫）+ 玻璃球高光 + 内阴影，时间与地点依然是唯一主角。',
+      '底部导航改成悬浮的 Liquid Glass 胶囊：毛玻璃底、白色描边高光，选中项浮起成一块玻璃片，列表从下方透出模糊。',
+      '导入与三个统计数字合并为一张「操作卡」；分类图标改成柔光染底 + 分类色图形，比实心色块更克制也更贵。'
+    ],
+    ask: '待确认：分类图标用「柔光染底」（当前）还是「实心渐变」更合你意？'
+  },
+  tasks: {
+    title: '待办 · 日期条 + 分组列表',
+    sub: '列表保持安静，用光感只强调「今天」与状态。',
+    items: [
+      '一周日期条装进一张悬浮玻璃片；今天用主题色光面胶囊 + 柔光投影托起。',
+      '逾期 / 今天 / 已完成用彩色小圆点 + 同色标题分组，任务行只保留标题、元信息和可选状态标签。',
+      '平板端：左侧是悬浮玻璃列表面板，右侧改成「两张信息卡 + 两张内容卡」的详情网格，执行清单与原始消息都能撑满高度，不再下半屏空着。',
+      '详情页主按钮用液体渐变发光，删除收成右下角的圆形玻璃按钮，避免五个按钮抢戏。'
+    ],
+    ask: '待确认：「执行清单」是设计稿加的，要不要作为待办详情的正式功能？'
+  },
+  insights: {
+    title: '洞察 · 光面数字 + 哑光图表',
+    sub: '一个大数字压在主色光面上，其余图表全部退到纸卡里。',
+    items: [
+      '核心数据块换成液体主色光面；待办 / 完成率 / 连续活跃收进底部的「内嵌玻璃条」，不再散落成三张卡。',
+      '柱子、环图、热力图、来源条全部保留固定分类色，深色模式下单独提亮，不跟主题色一起变灰。',
+      '「一句话总结」是带灯泡图标的淡主题色玻璃便签，比纯色横幅更像产品里的提示。',
+      '平板端两栏都用 flex 撑满高度：左栏标题 + 光面数据 + 热力图，右栏环图 + 来源 + 总结，没有半截空白。'
+    ],
+    ask: '待确认：洞察页默认范围保留「30 天」？'
+  },
+  chat: {
+    title: 'AI 助理 · 材质分层对话',
+    sub: '欢迎页保持左对齐 Editorial；输入框是一枚独立漂浮的玻璃胶囊。',
+    items: [
+      '欢迎页只用一枚主题色渐变品牌块 + 大标题 + 三条玻璃列表问题，不加机器人、光球和装饰线。',
+      '用户气泡是液体渐变光面，助理回答装进哑光纸卡，操作收成一排小玻璃胶囊，来源信息可点可查。',
+      '输入框是毛玻璃胶囊，带独立投影，在内容上方「浮」起来；底部 Dock 与它留出呼吸距离。',
+      '平板端升级为三栏：左侧玻璃会话栏、中间对话流、右侧「本次引用」玻璃面板——回答有出处，空间也被真正用满。'
+    ],
+    ask: '待确认：平板右侧「本次引用」面板要不要保留？它会让回答更可信，但会占掉约 230px 宽度。'
+  },
+  profile: {
+    title: '我的 · 把主题当成壁纸来挑',
+    sub: '8 套主题都有各自的光面与底光，分类色固定不变。',
+    items: [
+      '头像区是液体主色光面 + 内嵌玻璃统计条；「本地账号 / 数据只存在这台设备」一句话讲清隐私。',
+      '主题预览从平面色块升级为「迷你界面」：壁纸底光 + 主色光面 + 白纸卡 + 玻璃 Dock，选中态用主题色描边 + 渐变对勾。',
+      '设置行用渐变实心圆角图标（类似系统设置），行间用左侧缩进的分隔线；开关打开时也是主题色光面。',
+      '平板端：左侧是带账号小卡的悬浮玻璃菜单，右侧 4 列大尺寸主题墙 + 分类色说明卡，整体高度刚好填满屏幕。'
+    ],
+    ask: '待确认：8 套主题名保留（鸢尾紫 / 海盐蓝 / 薄荷青 / 落日橙 / 樱粉 / 森野绿 / 莓果红 / 星夜靛）？'
+  },
+  spec: { title: '设计规范', sub: '', items: [], ask: '' }
+};
+
+function renderSwatches(){
+  const wrap = $('#themeSwatches');
+  wrap.innerHTML = THEMES.map(t => `<button class="sw ${state.theme === t.id ? 'on' : ''}" style="background:linear-gradient(150deg,${t.hi},${t.accent} 55%,${t.deep})" onclick="setTheme('${t.id}')" aria-label="${t.name}"></button>`).join('') + `<span class="theme-name">${THEMES.find(t => t.id === state.theme).name}</span>`;
+}
+function renderTabs(){
+  $('#screenTabs').innerHTML = TABS.map(t => `<button class="tab ${state.screen === t.id ? 'on' : ''}" onclick="setScreen('${t.id}')">${t.label}</button>`).join('');
+}
+function renderDevice(){
+  const mount = $('#deviceMount');
+  if (state.screen === 'spec') { mount.innerHTML = ''; return; }
+  mount.innerHTML = state.device === 'tablet' ? tabletFor(state.screen) : phoneFor(state.screen);
+}
+function renderNotes(){
+  const n = NOTES[state.screen] || NOTES.home;
+  $('#notesMount').innerHTML = `<h3>${n.title}</h3><div class="nsub">${n.sub}</div><div class="nsec">这一屏改了什么</div><ul>${n.items.map(x => `<li>${x}</li>`).join('')}</ul><div class="ask">${n.ask}</div>`;
+}
+
+/* ===================== 规范页 ===================== */
+function specPage(){
+  const cur = state.theme;
+  const swCards = THEMES.map(t => `<div class="sw-card ${cur === t.id ? 'on' : ''}" onclick="setTheme('${t.id}')">
+    <div class="tname"><span>${t.name}</span><small>#${t.accent.slice(1)}</small></div>
+    <div class="strip" style="background:linear-gradient(148deg,${t.bg},${mix(t.bg,t.hi,.18)})">
+      <div style="position:absolute;left:10px;top:9px;width:54px;height:22px;border-radius:9px;background:linear-gradient(148deg,${t.hi},${t.accent} 48%,${t.deep});box-shadow:0 6px 12px -8px ${rgba(t.accent,.6)},inset 0 1px 0 rgba(255,255,255,.4)"></div>
+      <div style="position:absolute;right:10px;top:10px;width:44px;height:20px;border-radius:8px;background:rgba(255,255,255,.76);box-shadow:inset 0 1px 0 #fff"></div>
+    </div>
+    <div class="dots"><i style="background:var(--cat-blue)"></i><i style="background:var(--cat-amber)"></i><i style="background:var(--cat-pink)"></i><i style="background:var(--cat-green)"></i></div>
+  </div>`).join('');
+  const diag = [
+    ['纯色大块像海报，不像材质', 'V4 把整块高饱和紫直接铺在屏上，只有平面几何，没有光。V5 改为「同色系液体渐变 + 玻璃球高光 + 内阴影」，一屏只留一块发光的主面，其余全部哑光。'],
+    ['字体回退到微软雅黑', 'V4 看板在 Windows 截图时实际回退成微软雅黑，笔画笨重。V5 显式加载 Inter（拉丁/数字）+ Noto Sans SC（中文），数字启用 tabular，平板单独放大字阶，不再靠缩放硬撑。'],
+    ['白色卡片平铺，没有空间层次', 'V4 所有容器都是同样的白块 + 24 圆角。V5 建立三层：底光（ambient glow）→ 玻璃（Dock / 导航轨 / 图标按钮，带模糊、白边高光和投影）→ 哑光纸卡（sheet，1px 内高光 + 柔和投影）。'],
+    ['分类色是实心方块，像流程图', 'V4 的实心高饱和图标块偏重、偏硬。V5 改成柔光染底 + 分类色图形；只在设置行、导入入口用渐变实心图标；深色模式单独提亮 8 个分类色。'],
+    ['平板只是把手机内容摊开', 'V4 平板右栏下方空出一大截，字号仍是手机尺寸。V5 用浮动玻璃导航轨 + 每栏 flex 撑满高度；平板字阶整体加大一档，待办详情与 AI 助理升级为四区 / 三栏。'],
+    ['主题预览是平面色块', 'V4 用几个小圆点和方块模拟主题。V5 主题卡是真正的迷你界面：壁纸底光、主色光面、白纸卡、玻璃 Dock，选中态用主题色描边 + 渐变对勾。']
+  ];
+  const typeRows = [
+    ['页面大标题', '30px / 700 / -1px<br>平板 34px', '今天 / 待办 / 洞察 / 我的', '每个 Tab 页顶部；30 与 34 两档，字距略收紧'],
+    ['焦点标题', '21.5px / 650<br>平板 23.5px', '把大创中期报告交到实验楼 302', '主色光面里的唯一标题，最多两行'],
+    ['分组标题', '18.5px / 700', '今日情报', '列表上方；右侧只放轻量计数'],
+    ['列表正文', '15px / 600', '大创中期报告今天 15:00 截止', '标题一行，摘要两行以内'],
+    ['辅助正文', '12.5px / 400–500', '张老师：周五下午 3 点前交到实验楼 302', '摘要、说明、图表副标题；行高 1.6 左右'],
+    ['元信息', '11.5px / 500', '班级通知群 · 12:04', '来源、时间、标签；不再用大写英文小标签']
+  ];
+  const typeHtml = typeRows.map(r => `<div class="type-row"><div class="type-meta">${r[0]}<br><span style="color:var(--board-ink);font-weight:600">${r[1]}</span></div><div class="type-demo">${r[2]}</div><div class="type-use">${r[3]}</div></div>`).join('');
+  const batches = [
+    ['01 · 令牌与材质', '在 DesignTokens.ets 写入 8 套主题的 accent / hi / deep / bg、底光透明度、玻璃参数（模糊、边框、内高光、阴影）和分类色浅/深两套；ArkUI 用 linearGradient、backgroundBlurStyle、shadow 实现。'],
+    ['02 · 手机端五页', '先做悬浮玻璃 Tab 栏和首页光面，再逐页替换待办、洞察、AI 助理、我的；每页保留空态与深色态。'],
+    ['03 · 平板专属布局', '实现 86px 浮动玻璃导航轨，重排首页双栏、待办「玻璃列表 + 详情网格」、洞察双栏撑满、AI 助理三栏、我的「玻璃菜单 + 主题墙」。'],
+    ['04 · 真机验收', '在 Pura X Max 模拟器 / 真机逐页截图对照：检查字体（HarmonyOS Sans）、深色模式、8 套主题、平板横竖屏，全部通过再提交。']
+  ];
+  $('#specMount').innerHTML = `
+  <section class="spec-hero">
+    <div>
+      <div class="k">界面改版提案 · V5 · 空间光感</div>
+      <h2>让界面先有「光」，再谈高级感。</h2>
+      <p>V4 去掉 AI 模板味的方向是对的，但只剩「平涂色块 + 白纸」，看起来像平面海报，不像一台端侧 App。V5 参考两套正在发生的大厂语言：<b>HarmonyOS 7「空间美学 / 沉浸光感」</b>——把材质当成独立界面物质，用光线的传播与反射做出通透和层次；以及 <b>iOS 26 Liquid Glass</b>——半透明材质浮在内容之上，用高光、模糊和投影把导航与控制托起来，内容本身永远是主角。落到轻言上，就是三层材质：底光、玻璃、哑光纸卡；品牌紫保留，8 套主题各有光面，8 个分类色固定且深色单独提亮。</p>
+    </div>
+    <div class="spec-pills"><span class="sp-pill">三层材质：底光 / 玻璃 / 纸卡</span><span class="sp-pill">Liquid Glass 浮动导航</span><span class="sp-pill">8 主题 × 8 分类色</span><span class="sp-pill">手机 + 平板专属排版</span></div>
+  </section>
+  <section class="spec-sec">
+    <div class="sec-h"><h3>先诊断：V4 为什么还是显廉价</h3><span>六个具体原因，以及 V5 的替代做法</span></div>
+    <div class="diag-grid">${diag.map(d => `<div class="diag"><b>${d[0]}</b><span>${d[1]}</span></div>`).join('')}</div>
+  </section>
+  <section class="spec-sec">
+    <div class="sec-h"><h3>三层材质：底光 → 玻璃 → 哑光纸卡</h3><span>参考 HarmonyOS 7 沉浸光感 + iOS 26 Liquid Glass；所有颜色由令牌生成，可随 8 套主题切换</span></div>
+    <div class="mat-row">
+      <div class="mat m1"><div>底光 Ambient Light<small>主题色壁纸光场 + 5% 细颗粒，给屏幕氛围，不抢内容</small></div></div>
+      <div class="mat m2"><div>液体光面 Liquid Accent<small>同色系亮→主→深渐变 + 高光 + 玻璃球，一屏只出现一次</small></div></div>
+      <div class="mat m3"><div>玻璃 Glass Chrome<small>Dock / 导航轨 / 图标按钮：背景模糊 + 白边内高光 + 柔和投影</small></div></div>
+    </div>
+    <div class="rule-list">
+      <div class="rule"><b>一条主光规则</b>每屏最多一块液体主色光面（焦点卡 / 数据块 / 个人卡）；主按钮、选中态复用同一主色，但不铺大色块。面积不超过 25%。</div>
+      <div class="rule"><b>玻璃只给导航与控制</b>悬浮 Dock、平板导航轨、图标按钮、输入框、开关用玻璃材质；内容列表用哑光纸卡，保证可读性，不把毛玻璃糊得到处都是。</div>
+      <div class="rule"><b>分类色：柔光染底为主，实心渐变点缀</b>内容图标、标签、图表用固定 8 色，浅色稳重、深色提亮；只有设置行和导入入口用渐变实心图标，像系统设置一样有辨识度。</div>
+      <div class="rule"><b>投影只分两级</b>普通纸卡用轻投影；浮动玻璃（Dock / 导航轨 / 输入框）用大而软的投影 + 1px 内高光。不叠三层以上阴影，也不给每个元素描边。</div>
+    </div>
+  </section>
+  ${'<section class="spec-sec"><div class="sec-h"><h3>8 套主题，每套一组「亮 / 主 / 深」光面</h3><span>点任意色卡可直接切换当前预览主题；背景底光也会跟着换</span></div><div class="sw-grid">' + swCards + '</div><div class="cat-row">' + CATS.map(c => `<span class="cat-chip2"><i style="background:var(--cat-${c[0]})"></i>${c[1]}</span>`).join('') + '</div><div class="rule-list"><div class="rule"><b>品牌紫保留</b>鸢尾紫仍是默认主题：亮 #9A80FF → 主 #5A3CD6 → 深 #35208F，底光偏蓝紫，保持轻言原本的识别度。</div><div class="rule"><b>其余七套拉开冷暖</b>海盐蓝、薄荷青、森野绿偏冷；落日橙、樱粉、莓果红偏暖；星夜靛偏夜感。深色模式全部按主色混入深墨底，不单独写死黑色。</div></div></section>'}
+  <section class="spec-sec">
+    <div class="sec-h"><h3>字体：Inter + Noto Sans SC，平板单独加大</h3><span>层级靠字号、字重、颜色的对比；数字统一 tabular，不再回退到微软雅黑</span></div>
+    ${typeHtml}
+  </section>
+  <section class="spec-sec">
+    <div class="sec-h"><h3>形状：连续大圆角 + 一枚胶囊</h3><span>V5 圆角更大更连贯，玻璃与胶囊负责「浮起来」，纸卡负责「放稳」</span></div>
+    <div class="demo-row">
+      <div class="rad-box" style="border-radius:32px">32 光面 / 面板</div>
+      <div class="rad-box" style="border-radius:26px">26 哑光纸卡</div>
+      <div class="rad-box" style="border-radius:16px">16 图标块</div>
+      <div class="rad-box" style="border-radius:999px">999 玻璃胶囊</div>
+    </div>
+    <div class="rule-list">
+      <div class="rule"><b>图标块：16 / 14 / 11 三级</b>48–54 品牌块用 16；42 列表图标用 14；30–34 设置行图标用 11。设置行图标用「实心渐变 + 内高光」向系统设置靠拢。</div>
+      <div class="rule"><b>玻璃胶囊只包「可以点的」</b>底部 Dock、日期条、输入框、筛选 chip、操作按钮；静态内容不套玻璃胶囊，避免全屏都是漂浮物。</div>
+    </div>
+  </section>
+  <section class="spec-sec">
+    <div class="sec-h"><h3>手机 + 平板：两套专属排版，不是同一张稿缩放</h3><span>手机强调拇指可达；平板强调空间利用与可扫读，字阶、栏宽、内容密度单独设计</span></div>
+    <div class="adapt-grid">
+      <div class="adapt"><h4>手机 · 410 × 864 画布（390 × 844 UI）</h4><ul><li>底部悬浮玻璃 Dock：高 60、左右留 14、距底 22；列表可滚到玻璃下方并透出模糊。</li><li>页面左右边距 18，纸卡圆角 26，主色光面 32；大标题 30px，焦点标题 21.5px。</li><li>首页 = 焦点光面 + 操作卡 + 情报流；洞察把三个数字收进光面底部的内嵌玻璃条；输入框是独立玻璃胶囊，与 Dock 留 12px 间距。</li></ul></div>
+      <div class="adapt"><h4>平板 · 1088 × 720 横屏</h4><ul><li>左侧 86px 悬浮玻璃导航轨（含顶部品牌块 + 底部「本地」）；页面不留一条死板分隔线，改用投影和留白分隔。</li><li>首页双栏 + 两栏都用 flex 撑满：左栏焦点 / 操作 / 今天要做，右栏情报流 / 本周节奏；待办 = 392px 玻璃列表 + 2×2 详情卡网格。</li><li>洞察两栏撑满；AI 助理 = 256px 会话栏 + 对话流 + 232px「本次引用」；我的 = 294px 玻璃菜单 + 4 列主题墙 + 分类色说明卡。</li><li>平板字阶整体比手机大 15–20%（大标题 34、焦点 23.5、列表 16、卡片标题 17），触控目标 ≥ 44。</li></ul></div>
+    </div>
+  </section>
+  <section class="spec-sec">
+    <div class="sec-h"><h3>落地批次与验收门禁</h3><span>先改令牌，再逐页替换；每批都要有模拟器 / 真机截图对比</span></div>
+    <div class="batch-grid">${batches.map(b => `<div class="batch"><b>${b[0]}</b><span>${b[1]}</span></div>`).join('')}</div>
+  </section>`;
+}
+
+function render(){
+  applyTokens();
+  document.body.dataset.device = state.device;
+  document.body.dataset.screen = state.screen;
+  document.querySelectorAll('#deviceSeg button').forEach(b => b.classList.toggle('on', b.dataset.device === state.device));
+  document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === state.mode));
+  document.querySelectorAll('#stateSeg button').forEach(b => b.classList.toggle('on', b.dataset.content === state.content));
+  $('#stateCtl').classList.toggle('hide', !(state.screen === 'tasks' || state.screen === 'insights' || state.screen === 'chat'));
+  renderSwatches();
+  renderTabs();
+  renderDevice();
+  renderNotes();
+  specPage();
+  try { history.replaceState(null, '', '#screen=' + state.screen + '&device=' + state.device + '&theme=' + state.theme + '&mode=' + state.mode + '&content=' + state.content); } catch(e) {}
+}
+
+function setTheme(id){ state.theme = id; render(); }
+function setDevice(d){ state.device = d; render(); }
+function setMode(m){ state.mode = m; render(); }
+function setScreen(s){ state.screen = s; render(); }
+function setContent(c){ state.content = c; render(); }
+
+function initFromHash(){
+  const h = (location.hash || '').replace(/^#/, '');
+  if (!h) return;
+  const p = {}; h.split('&').forEach(kv => { const a = kv.split('='); if (a[0]) p[a[0]] = decodeURIComponent(a[1] || ''); });
+  if (p.screen && TABS.some(t => t.id === p.screen)) state.screen = p.screen;
+  if (p.device === 'phone' || p.device === 'tablet') state.device = p.device;
+  if (p.theme && THEMES.some(t => t.id === p.theme)) state.theme = p.theme;
+  if (p.mode === 'light' || p.mode === 'dark') state.mode = p.mode;
+  if (p.content === 'data' || p.content === 'empty') state.content = p.content;
+}
+
+document.addEventListener('click', (e) => {
+  const d = e.target.closest('#deviceSeg button'); if (d) return setDevice(d.dataset.device);
+  const m = e.target.closest('#modeSeg button'); if (m) return setMode(m.dataset.mode);
+  const s = e.target.closest('#stateSeg button'); if (s) return setContent(s.dataset.content);
+});
+initFromHash();
+render();
+</script>
+</body>
+</html>

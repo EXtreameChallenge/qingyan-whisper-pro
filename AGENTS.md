@@ -5,7 +5,7 @@
 
 ## 一、项目用途与双版本战略
 
-Whisper Pro 是 HarmonyOS 应用「群聊通知智能整理」的 **Pro 分叉仓**，定位为全功能试验田：新功能、优化、试验只在本仓落地。应用显示名 **Whisper Pro**（不含"轻言"字样），包名 `com.notification.intelligence.pro`，版本线 **2.3.0**（versionCode `2300000`）。
+Whisper Pro 是 HarmonyOS 应用「群聊通知智能整理」的 **Pro 分叉仓**，定位为全功能试验田：新功能、优化、试验只在本仓落地。应用显示名 **Whisper Pro**（不含"轻言"字样），包名 `com.notification.intelligence.pro`，版本线 **2.3.5**（versionCode `2300005`；基线 2.3.4 为未提交 UI 重做，2.3.5 在其工作区上完成 A 止血 + B 可执行任务解耦）。
 
 产品线另有上架版仓库 `qingyan-whisper`（应用名「轻言Whisper」），是减法过审版，**已冻结**，只接收审核驳回修复。功能下放路径为 **Pro → 上架版，单向流动，上架版永不回流**；下放须过三道闸：稳定（回归通过）/ 合规（华为上架审核红线）/ 资质（如 AI 生成服务资质）。
 
@@ -28,12 +28,13 @@ entry/src/main/
 │   └── utils/                             # 工具与设置项
 └── resources/                             # base / dark 资源
 docs/                                      # 产品定义、规格、设计、路线图
-screenshots/                               # README 截图
+screenshots/                              # README 截图（仓库内已跟踪）
+_workspace/                               # 本地辅助资产区（设计源工程/历史交付/报告/数据；Git 忽略，不入库）
 build-profile.json5.example                # 签名配置脱敏模板
 ```
 
-技术栈：HarmonyOS NEXT（API 26）/ ArkTS / ArkUI，Stage Model；本地规则引擎 `RuleClassifier`；sqlite（`DatabaseHelper` v11 / DAO，DB v11 起三张业务表（`notification_item`/`intelligence_item`/`chat_message`）带 `owner_account_id`，`utils/DataScope.ets` 统一 owner，DAO 读写按 owner 过滤）。
-自测命令：`node scripts/selftest/run-message-split-test.mjs`（断言 + 退出码，日志写 `.workbuddy/selftest-*.log`）。
+技术栈：HarmonyOS NEXT（API 26）/ ArkTS / ArkUI，Stage Model；本地规则引擎 `RuleClassifier`；sqlite（`DatabaseHelper` v12 / DAO，DB v11 起三张业务表带 `owner_account_id` 行级隔离；DB v12 起 `intelligence_item` 带 `has_action`，待办/提醒/AI 助理统一按可执行任务判断，不再绑定 `category === 'TODO'`）。
+自测命令：`node scripts/selftest/run-message-split-test.mjs`（基线 PASS 44）、`node scripts/selftest/run-product-consistency-test.mjs`（基线 PASS 31）、`node scripts/selftest/run-rule-engine-tests.mjs`（2.3.5 基线 PASS 134）、`node scripts/selftest/run-pipeline-e2e-test.mjs`（2.3.5 全链路基线 PASS 112）；脚本输出到 stdout，历史重定向日志在 `_workspace/.workbuddy/selftest-*.log`。
 2.3.0 收口文档：`docs/PLAN-2.3.0-CLOSURE.md`、`docs/HARMONYOS7-FEATURES-2.3.0.md`、`docs/USER-ACTIONS-2.3.0.md`（需用户本人操作：AGC/指纹/client_id/真机验证）。
 数据与联网边界：数据本地优先，业务数据不落云；**2.3.0 起声明 `INTERNET` + `GET_NETWORK_INFO`，仅用于华为账号登录（Account Kit：`LoginWithHuaweiIDButton` LoginType.ID / 静默登录 / profile / 撤销授权）获取 UnionID**；本地离线账号（`AccountService`）始终作为兜底；`module.json5` 的 `client_id` 当前为占位值，需 AGC 真实 Client ID 才能跑通真实登录；华为账号只做本机档案映射（`external_account_mapping`），不建云侧账号体系。个人开发者主体不可用「一键登录 / 手机号 scope」（需企业资质）。
 
@@ -45,12 +46,14 @@ build-profile.json5.example                # 签名配置脱敏模板
 2. 签名配置：复制 `build-profile.json5.example` → `build-profile.json5`，填入本机自有签名凭据；或在 DevEco Studio → File → Project Structure → Signing Configs 勾选自动生成签名。
 3. 构建：
    - IDE：DevEco Studio 打开工程根目录 → Build → Build Hap(s)；
-   - 命令行：`hvigorw assembleHap`。
+   - 命令行：`hvigorw assembleHap`（`hvigorw` 位于 DevEco 安装目录 `tools/hvigor/bin/`，需设 `DEVECO_SDK_HOME=C:\Program Files\Huawei\DevEco Studio\sdk`）；
+   - 本机签名环境已知项：本地 `build-profile.json5` 明文口令会触发 hvigor 末步 `SignHap` 报 `00303117`（`CompileArkTS` / `PackageHap` 可完成，hvigor 整体仍返回 `BUILD FAILED`）；此时用 `python tools/sign_hap.py <unsigned.hap> <out.hap>` 签名，汇报须区分编译打包与 hvigor 自动签名，不得写成整体 BUILD SUCCESSFUL。
 4. 安装到模拟器/开发者设备，首次启动按引导授予通知使用权。
 
 ## 四、红线
 
 - **禁止提交签名凭据/密钥/证书**：`build-profile.json5`、`sign/`、`*.p12`、`*.cer`、`*.p7b`、`*.csr`、`*.jks`、`*.keystore`、`local.properties` 均已在 `.gitignore`，不得入库；不得在文档、日志、代码注释中记录凭据或访问令牌。
+- **`_workspace/` 与云端剥离归档禁止入库**：`_workspace/` 含历史签名 HAP、含证书/口令备份的 zip（`.agent-collaboration/backups/`）和本地数据库，已由 `.gitignore` 的 `/_workspace/` 忽略；不得取消忽略或提交。`HANDOFF.md` 含本机路径与私有验收路径，已由 `.gitignore` 忽略，只留本地交接。已从主仓剥离的云端网关与 HiFi 壳源码归档在 `_workspace/.agent-collaboration/backups/removed-20261226-hifi-cloud/`，未经用户重新授权不得搬回源码树或恢复外部端点调用。
 - **不改 LICENSE**：许可证以仓根 LICENSE 为准（Apache-2.0），不得修改许可证文本与归属。
 - **不与上架版仓库互相回流**：代码单向 Pro → 上架版；上架版冻结，其修复不在本仓讨论、不反向合入。
 - 不在本仓讨论上架版仓库的冻结事项；跨仓库问题分别在各自仓库处理。
@@ -61,3 +64,16 @@ build-profile.json5.example                # 签名配置脱敏模板
 - **第一批回补（进行中）**：应用锁 / 生物识别、ChatPage 对话页（摇一摇及 `ACCELEROMETER` 权限已按用户要求移除）。2.2.0 已交付 11 项优化（`feat/v2.2.0-optimization`）；2.3.0 交付华为账号登录 + 2.2.0 审查 5 项修复 + 鸿蒙 7 通知渠道/分组/角标 + 手表方案映射（见 `docs/CHANGELOG-2.3.0.md`）。
 - **第二批规划（尚未开工）**：AI 问答 / 本地助理；**联网调用大模型端点的能力属第二批**，不得在未确认前引入除华为账号登录（Account Kit）之外的联网能力或外部端点调用。
 - 文档与代码中标注"进行中 / 规划中"的能力不得描述为已可用。
+
+## 六、当前设计落地与交接（2026-12-29 实况）
+
+- **工作区真实进度**：`AppScope/app.json5` 为 **2.3.5**（versionCode `2300005`）；Git HEAD 为 `bdb1a1c`（分支 `feat/huawei-account-login`，2.3.5 A+B 修复已本地提交，未推送）。工作区仍有 2.3.3 / 2.3.4 V7 / P0 基线清理改动未提交（V7 与 2.3.3/2.3.4 在同文件中层叠，不能按文件硬拆；分批清单见 `_workspace/.agent-collaboration/handoffs/2026-12-29-commit-split-plan.md`）。`HANDOFF.md` 为本地交接文件，已加入 `.gitignore`，不入公开仓。
+- **P0 基线清理（用户 2026-12-27 拍板并已执行）**：①移出 HiFi 壳、在主仓真壳上用原生组件 + Service/DAO 真数据落地 V7；②剥离云端 AI 网关与外部端点（`server/` 后端、`CloudGatewayService`、`GatewayDefaults`、`scripts/hifi`、`tools/hifi`、HiFi 屏壳等已移出主源码树，备份在 `_workspace/.agent-collaboration/backups/removed-20261226-hifi-cloud/`）。记录见 `_workspace/.agent-collaboration/reports/pro-v7-p0-baseline-cleanup.md`。
+- **V6.1 四项决策已确认**：用户于 2026-12-27 拍板全部按推荐方案执行（记录见 `_workspace/.agent-collaboration/handoffs/2026-12-27-mainrepo-b0b4-task-brief.md` §7），不再是待确认项。
+- **V7 B0→B4 已落地到 ArkUI 工作区**：令牌/8 主题/字体/Dock 取色、分段收敛与三态、二级页、三级浮层 `DangerDialog`、本地拆解步骤持久化（`TaskStepsStore`）等已写入 `entry/src/main/ets/`。总结报告：`_workspace/.agent-collaboration/reports/pro-v7-b4-summary.md`。
+- **已验证证据（截至 12-27 记录）**：自测记录 PASS 44 + PASS 31；`CompileArkTS`/`PackageHap` 通过（hvigor `SignHap` 受本机 `00303117` 配置影响失败，用 `tools/sign_hap.py` 签名）；最终签名包 `_workspace/dist/WhisperPro-v7-final-signed.hap`（8,012,198 B，SHA-256 `A8885F3D8B67A9ECCDF85FEFF2BAAA98F3F1319BDB7D023314DED7D419E81FEB`）；三折叠模拟器（`127.0.0.1:5555`，`emulator`）安装与端到端真数据链路通过，截图与布局 JSON 在 `_workspace/.agent-collaboration/reports/v7-b0b4/shots/`。
+- **未验证（NOT VERIFIED，禁止写成已通过）**：真机运行（现有运行证据全部来自模拟器）；其余 6 套主题（ocean/mint/sakura/forest/berry/indigo）与深色档全矩阵实拍（仅鸢尾紫、落日橙浅色有实拍）；手机横屏 / 平板竖屏 / 矮窗；注销 DangerDialog、Onboarding 平板、InsightDetail/Account 手机端、导入面板平板截图；History/Calendar/InsightDetail 错误态实拍；华为账号真实 AGC Client ID 登录。
+- **设计稿与源工程入口**：主文档 `docs/DESIGN-SYSTEM-V7-FULL-COVERAGE.md`；看板 `docs/design/ui-v7-board.html`；V7 源工程/QA/45 张评审截图在 `_workspace/.workbuddy/design_v7/`（正式截图用 `qa/shoot_final.mjs`；`shoot.py` 是 V6 旧脚本）。高保真草稿 ArkUI 工程（v62 定稿冻结，作只读素材库/对照尺）在 `_workspace/.dumate/arkui_v7_hifi/`。
+- **目录与数据位置（2026-12-29 合并）**：原同级 `QingyanWhisperPro_WORK_20261211_aux` 已合并回主仓，非源码资产统一在 `_workspace/`（映射说明见 `_workspace/README.md`）；README 5 张图已回到 `screenshots/`。旧构建缓存（`entry_build`/`hvigor_cache`/`cache`）与已校验 SHA-256 的 1.16 GB `v62` 快照 zip 移至仓外归档 `D:\Project\_archive\QingyanWhisperPro_aux_retired_20261229\`（未删除）。原云端网关数据库快照在 `_workspace/server/data/whisper-gateway.db`（已合并 WAL；原始三件套在同级 `pre-checkpoint-original/`）。
+- **2.3.5 A+B 已落地（2026-12-29，见 `docs/CHANGELOG-2.3.5.md`）**：A 止血（ReminderService 幂等取消旧提醒、NotificationDao 去重补 owner、MessageSplitter/NotificationListenerService 统一发送人解析含空格昵称与时间冒号排除、时间补「两」/`HH:mm`/今明晚、地点非贪婪、摘要人名不短路、首页 List 底部 Dock 真实占位、AppLock 解锁标题改 Whisper Pro）；B 治本（`has_action` 字段 + DB v11→v12 迁移回填旧 TODO、`detectActionableTask` 独立判定、`AIExtractService` 对所有非 IGNORE 抽时间/行动项、SmartRefiner 标题重写支持动宾语序、待办列表/自动提醒/AI 助理/统计/服务卡片全按 `has_action`）。验证：`run-rule-engine-tests.mjs` PASS 134、`run-pipeline-e2e-test.mjs` PASS 112、拆条 44、一致性（工作区含 V7 测试扩展）31 / 2.3.5 提交快照 22；`CompileArkTS`+`PackageHap` 通过，hvigor 整体仍因本机 `SignHap 00303117` 为 BUILD FAILED；无设备连接，运行态实拍与真机提醒 **NOT VERIFIED**。
+- **下一步与 Git 纪律**：优先补齐上述 NOT VERIFIED 矩阵/真机验收，或按用户新指令推进；提交前先按归属拆分 2.3.3 / 2.3.4 / P0 / V7 / 2.3.5 改动并经用户确认，**严禁一把整仓提交、严禁提交 `_workspace` 或任何签名凭据**。

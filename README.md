@@ -9,7 +9,7 @@
 [![HarmonyOS NEXT](https://img.shields.io/badge/HarmonyOS%20NEXT-API%2026-1f6feb?style=flat-square)](https://developer.huawei.com/consumer/cn/)
 [![ArkTS](https://img.shields.io/badge/ArkTS-ArkUI-00b4d8?style=flat-square)](https://developer.huawei.com/consumer/cn/arkts/)
 [![Stage Model](https://img.shields.io/badge/Stage%20Model-AbilityKit-6a4c93?style=flat-square)](#-目录结构)
-[![Version](https://img.shields.io/badge/version-2.3.2%20(2300002)-success?style=flat-square)](#-版本与基线)
+[![Version](https://img.shields.io/badge/version-2.3.5%20(2300005)-success?style=flat-square)](#-版本与基线)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](#-许可证)
 
 </div>
@@ -40,9 +40,12 @@ Whisper Pro 是「群聊通知智能整理」应用的 **Pro 分叉仓**，定�
 
 - 应用显示名：**Whisper Pro**（不含"轻言"字样）
 - 包名（bundleName）：`com.notification.intelligence.pro`
-- 版本线：**2.3.2**（versionCode `2300002`）；2.3.1 基线保留在提交 `bb1ce22`，2.3.0 基线保留在提交 `4a8bb4f`，2.2.0 基线保留在分支 `feat/v2.2.0-optimization`
+- 版本线：**2.3.5**（versionCode `2300005`）；2.3.2 基线保留在提交 `304d43d`，2.3.1 基线保留在提交 `bb1ce22`，2.3.0 基线保留在提交 `4a8bb4f`，2.2.0 基线保留在分支 `feat/v2.2.0-optimization`
 - 开源仓库：`qingyan-whisper-pro`，组织 **EXtreameChallenge**，同步镜像 GitHub / Gitee / GitCode 三平台
 - 数据架构：**本地优先**——通知与情报数据仅存本机；仅「华为账号登录 / 授权 / 撤销授权」经 Account Kit 联网获取账号标识（UnionID），2.3.0 起声明 `INTERNET` + `GET_NETWORK_INFO`；本地离线账号始终作为兜底
+- 2.3.5 更新：可执行任务链路修复（先止血再治本）——提醒幂等并取消旧提醒、去重补 `owner_account_id`、统一发送人解析、时间支持「两」/`HH:mm`/今明晚、地点非贪婪、摘要不再被人名短路、首页 Dock 底部真实占位、解锁弹窗品牌改正；新增 `has_action` 字段与 DB v12 迁移，待办/自动提醒/AI 助理/统计全部按「是否含可执行任务」判断，不再绑死 `category === TODO`。详见 `docs/CHANGELOG-2.3.5.md`
+- 2.3.4 更新：**V7 全层级 UI 重做 + P0 基线清理**——8 套 canonical 多彩主题（鸢尾紫 / 海盐蓝 / 薄荷青 / 落日橙 / 樱粉 / 森野绿 / 莓果红 / 星夜靛，4×2 主题墙，旧主题 id 自动迁移）、HarmonyOS Sans 全局字体、哑光纸卡 + 发丝描边与统一字阶、全层级 20 个界面（含平板版式、三级 DangerDialog 统一确认、本地拆解步骤持久化 `TaskStepsStore`）；P0 移出 HiFi 壳与云端 AI 网关，业务回到本地规则与本地存储。详见 `docs/CHANGELOG-2.3.4.md`、`docs/DESIGN-SYSTEM-V7-FULL-COVERAGE.md`
+- 2.3.3 更新：前端设计体系收口——修复 `AppButton` 无水平内边距导致的文字贴边；账号页、应用锁密码页、新手引导、应用锁全屏遮罩重做（去掉重复标题/超宽拉伸，宽屏内容收束居中）；「提醒与日历」改为 2×2 等宽操作格；新功能中残留的 Emoji 图标替换为 `SymbolGlyph`。详见 `docs/CHANGELOG-2.3.3.md`
 - 2.3.2 更新：模拟器实测收口——应用锁未设密码前置拦截、启动强制解锁实测通过；本地助理文案去掉“大模型”承诺；系统代理提醒额度为 0（错误码 1700002）时给出「加入日历 / 导出 .ics」可执行替代提示。详见 `docs/CHANGELOG-2.3.2.md`
 - 2.3.0 更新：华为账号登录（Account Kit `LoginWithHuaweiIDButton` LoginType.ID + 静默/资料获取，UnionID 仅映射本机档案、不建云账号）+ 本地离线账号兜底 + 隐私政策 v1.1；**2.3.0 收口**：修复 2.2.0 审查 5 项（消息收录自动挂提醒 / 完成·删除联动取消提醒与日历 / 账号数据按 `owner_account_id` 行级隔离（DB v11）/ Dock 沉浸材质真实探测+实色兜底 / ASR 离线降级提示与意图共享口径）+ 鸿蒙 7 通知渠道/分组/角标 + 手表方案（代理提醒/通知同步/日历同步，不做表端应用）；详见 `docs/CHANGELOG-2.3.0.md`、`docs/HARMONYOS7-FEATURES-2.3.0.md`、`docs/USER-ACTIONS-2.3.0.md`
 - 2.2.0 更新（11 项）：深色中性紫黑重绘 + 6 套主题；本地账号登录/注册；语音输入/朗读/分享（小艺多维度）；一次粘贴多条消息预览拆分；6 步新手引导；提炼防照搬原文；实体解析扩至 12 类；8 种记录消息方式（7 种可用；系统通知自动收录受 HarmonyOS 受限权限约束，界面如实标为未提供；摇一摇已按用户要求移除）；待办提醒/日历/每日闹钟/.ics；Dock 毛玻璃与沉浸光感参数补全。详见 `docs/CHANGELOG-2.2.0.md`
@@ -84,22 +87,22 @@ Pro 仓验证过的功能，要下放回上架版，必须依次通过三道闸�
 | 本地数据库 | sqlite 存储，`DatabaseHelper` 统一收口，`NotificationDao` / `IntelligenceDao` 数据访问层 |
 | 本地优先运行 | 数据仅存本机；2.3.0 起仅华为账号登录/授权联网（`INTERNET` + `GET_NETWORK_INFO`），网络不可用时回退本地账号 |
 
-### 二、第一批回补（代码完成 · 构建通过 · 运行时受阻）
+### 二、第一批回补（代码完成 · 构建通过 · 模拟器主链路通过，真机 NOT VERIFIED）
 
-以下功能从下架/裁剪状态回补到 Pro 仓：代码完成且接线闭合，构建通过（BUILD PASS）；运行时实测被模拟器 uuid 故障阻塞，四项尚无实测证据：
+以下功能从下架/裁剪状态回补到 Pro 仓，代码与接线已完成，并在 2.3.3 / V7 模拟器验收中跑通主链路；**真机与完整主题/屏幕矩阵仍未验证（NOT VERIFIED）**：
 
 | 功能 | 代码 / 构建 | 运行时 |
 |---|---|---|
-| 应用锁 / 生物识别 | 代码完成 + BUILD PASS | NOT VERIFIED（模拟器 uuid 阻塞，待环境修复） |
-| ChatPage 对话页 | 代码完成 + BUILD PASS | NOT VERIFIED（模拟器 uuid 阻塞，待环境修复） |
+| 应用锁 / 生物识别 | 代码完成 + 构建通过 | 模拟器密码解锁、错误次数、遮罩与清除确认通过；真机与生物识别硬件 NOT VERIFIED |
+| ChatPage 对话页 | 代码完成 + 构建通过 | 模拟器本地检索、会话抽屉、清空确认通过；真机 NOT VERIFIED；联网大模型未实现 |
 
 > 2.2.0 调整：摇一摇及 `ohos.permission.ACCELEROMETER` 已按用户要求移除，不再列入功能清单。
 
-### 三、第二批规划（📋 规划中，尚未开工）
+### 三、本地助理与第二批规划
 
 | 方向 | 状态与边界 |
 |---|---|
-| 本地助理 / AI 问答 | ✅ 已提供本地检索与离线兜底回答（`ChatPage`：待办 / 情报检索、规则问答，不联网） |
+| 本地助理 / AI 问答 | ✅ 已提供本地检索与本地规则整理（`ChatPage`：待办 / 情报检索、规则问答，不联网）；模拟器通过，真机 NOT VERIFIED |
 | 联网调用大模型 | 📋 规划中；当前版本仅华为账号登录（Account Kit）会联网，网络不可用时回退本地账号 |
 | 端侧语义能力增强、平板/PC 布局适配等 | 📋 规划中，优先级以 Issue 与路线图为准 |
 
@@ -113,10 +116,14 @@ Pro 仓验证过的功能，要下放回上架版，必须依次通过三道闸�
 - **语言 / UI**：ArkTS / ArkUI，Stage Model（AbilityKit）
 - **构建**：DevEco Studio + hvigor 构建体系
 - **本地规则引擎**：`RuleClassifier`（端侧分类，离线可用）
-- **数据存储**：sqlite（`DatabaseHelper` v11 + DAO 层），业务表按 `owner_account_id` 行级账号隔离（`DataScope`：登录账号 / 未登录 guest；首次账号登录一次性认领旧数据）
+- **数据存储**：sqlite（`DatabaseHelper` v12 + DAO 层），业务表按 `owner_account_id` 行级账号隔离（`DataScope`：登录账号 / 未登录 guest；首次账号登录一次性认领旧数据）；v12 起 `intelligence_item` 带 `has_action`，待办与提醒按可执行任务判定
 - **服务卡片**：`WidgetCard` / `FormAbility`
 - **联网边界**：本地优先；仅华为账号登录/授权/撤销授权声明 `INTERNET` + `GET_NETWORK_INFO`
-- **自测**：`node scripts/selftest/run-message-split-test.mjs`（逐条断言 + 非零退出码）
+- **自测**：
+  - `node scripts/selftest/run-message-split-test.mjs`（消息拆条，PASS 44）
+  - `node scripts/selftest/run-product-consistency-test.mjs`（产品一致性，PASS 31）
+  - `node scripts/selftest/run-rule-engine-tests.mjs`（规则引擎，PASS 134）
+  - `node scripts/selftest/run-pipeline-e2e-test.mjs`（全链路 E2E，PASS 112）
 
 ---
 
@@ -174,6 +181,8 @@ qingyan-whisper-pro/
 │   │   └── utils/                    # 工具与设置项
 │   └── resources/                    # base / dark 资源（图标、颜色、文案、卡片配置）
 ├── docs/                             # 项目文档（产品定义、规格、设计、路线图）
+├── scripts/selftest/                 # Node 断言自测（拆条 / 规则 / 全链路 / 一致性）
+├── tools/                            # 本地辅助工具（如 HAP 签名脚本，不含证书）
 ├── screenshots/                      # README 截图
 ├── build-profile.json5.example       # 签名配置脱敏模板
 ├── hvigorfile.ts                     # hvigor 构建配置
