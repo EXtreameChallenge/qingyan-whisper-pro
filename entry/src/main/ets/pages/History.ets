@@ -162,7 +162,7 @@ export struct HistoryComponent {
     this.loadError = false;
     this.isLoading = true;
     try {
-      this.allItems = await this.intelligenceDao.getTodaySummary();
+      this.allItems = await this.intelligenceDao.getHistory();
       this.rawNotifications = await this.notificationDao.getRecent(100);
       this.applyFilter();
     } catch (error) {
@@ -288,7 +288,7 @@ export struct HistoryComponent {
             icon: $r('sys.symbol.doc_text'),
             title: this.allItems.length === 0 ? '暂无历史情报' : '没有匹配的记录',
             subtitle: this.allItems.length === 0
-              ? '今天还没有提炼记录。在首页粘贴或分享一条群消息，本地提炼结果会显示在这里'
+              ? '还没有提炼记录。在首页粘贴或分享一条群消息，本地提炼结果会显示在这里'
               : '可尝试切换上方筛选标签，或更换搜索关键词'
           })
         }
@@ -497,6 +497,14 @@ struct HistoryCard {
     }
   }
 
+  /** 今天的记录只显示时分；历史日期显示月-日 + 时分，避免跨天记录无法区分 */
+  formatWhen(): string {
+    if (DateUtils.isToday(this.item.timestamp)) {
+      return DateUtils.formatTime(this.item.timestamp);
+    }
+    return DateUtils.formatDate(this.item.timestamp) + ' ' + DateUtils.formatTime(this.item.timestamp);
+  }
+
   build() {
     Row({ space: 12 }) {
       Text(this.getCategoryLabel())
@@ -525,7 +533,7 @@ struct HistoryCard {
             .fontSize(11)
             .fontColor($r('app.color.color_text_tertiary'))
           Blank()
-          Text(DateUtils.formatTime(this.item.timestamp))
+          Text(this.formatWhen())
             .fontFamily(Typography.SANS_FAMILY)
             .fontSize(11)
             .fontColor($r('app.color.color_text_tertiary'))

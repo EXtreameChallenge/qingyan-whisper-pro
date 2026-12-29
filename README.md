@@ -9,7 +9,7 @@
 [![HarmonyOS NEXT](https://img.shields.io/badge/HarmonyOS%20NEXT-API%2026-1f6feb?style=flat-square)](https://developer.huawei.com/consumer/cn/)
 [![ArkTS](https://img.shields.io/badge/ArkTS-ArkUI-00b4d8?style=flat-square)](https://developer.huawei.com/consumer/cn/arkts/)
 [![Stage Model](https://img.shields.io/badge/Stage%20Model-AbilityKit-6a4c93?style=flat-square)](#-目录结构)
-[![Version](https://img.shields.io/badge/version-2.3.7%20(2300007)-success?style=flat-square)](#-版本与基线)
+[![Version](https://img.shields.io/badge/version-2.3.8%20(2300008)-success?style=flat-square)](#-版本与基线)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](#-许可证)
 
 </div>
@@ -40,10 +40,11 @@ Whisper Pro 是「群聊通知智能整理」应用的 **Pro 分叉仓**，定�
 
 - 应用显示名：**Whisper Pro**（不含"轻言"字样）
 - 包名（bundleName）：`com.notification.intelligence.pro`
-- 版本线：**2.3.7**（versionCode `2300007`）；2.3.6 基线保留在提交 `d566a8b`，2.3.2 基线保留在提交 `304d43d`，2.3.1 基线保留在提交 `bb1ce22`，2.3.0 基线保留在提交 `4a8bb4f`，2.2.0 基线保留在分支 `feat/v2.2.0-optimization`
+- 版本线：**2.3.8**（versionCode `2300008`）；2.3.7 基线保留在提交 `10ed4e0`，2.3.6 基线保留在提交 `d566a8b`，2.3.2 基线保留在提交 `304d43d`，2.3.1 基线保留在提交 `bb1ce22`，2.3.0 基线保留在提交 `4a8bb4f`，2.2.0 基线保留在分支 `feat/v2.2.0-optimization`
 - 开源仓库：`qingyan-whisper-pro`，组织 **EXtreameChallenge**，同步镜像 GitHub / Gitee / GitCode 三平台
 - 数据架构：**本地优先**——通知与情报数据仅存本机；仅「华为账号登录 / 授权 / 撤销授权」经 Account Kit 联网获取账号标识（UnionID），2.3.0 起声明 `INTERNET` + `GET_NETWORK_INFO`；本地离线账号始终作为兜底
 - 2.3.7 更新：补齐 C 阶段模拟器运行态缺陷——账号页“登录 / 注册”切换后高亮不随状态刷新（`@Builder` 按值传参导致）；日历「＋ 新建」胶囊底色与森野绿主题不一致；单屏横屏 AI 助理欢迎区压住输入栏（改为可滚动并保留竖屏居中）；三屏事项页头部居中错位（宽屏头部收束到左栏）；三屏待办筛选胶囊被裁切。详见 `docs/CHANGELOG-2.3.7.md`
+- 2.3.8 更新：修复「历史流水」只显示今日数据的问题，改为显示全部非 IGNORE 提炼记录（最多 200 条，置顶优先，再按时间倒序），跨天记录时间显示为「月-日 时:分」；空态文案同步改为通用记录提示。详见 `docs/CHANGELOG-2.3.8.md`
 - 2.3.6 更新：修复模拟器补测发现的三项运行态缺陷——「我的 → 个性化」切换主题后底部 Dock 选中胶囊仍停留上一套主题色（Index 收到颜色广播立即重读主题调色板）；单屏 1008×2232 待办卡片长元信息溢出裁切、勾选圈固定紫色不跟主题；单屏洞察页两列明细卡标题折行、热力卡标题布局与副标题断行异常。详见 `docs/CHANGELOG-2.3.6.md`
 - 2.3.5 更新：可执行任务链路修复（先止血再治本）——提醒幂等并取消旧提醒、去重补 `owner_account_id`、统一发送人解析、时间支持「两」/`HH:mm`/今明晚、地点非贪婪、摘要不再被人名短路、首页 Dock 底部真实占位、解锁弹窗品牌改正；新增 `has_action` 字段与 DB v12 迁移，待办/自动提醒/AI 助理/统计全部按「是否含可执行任务」判断，不再绑死 `category === TODO`。详见 `docs/CHANGELOG-2.3.5.md`
 - 2.3.4 更新：**V7 全层级 UI 重做 + P0 基线清理**——8 套 canonical 多彩主题（鸢尾紫 / 海盐蓝 / 薄荷青 / 落日橙 / 樱粉 / 森野绿 / 莓果红 / 星夜靛，4×2 主题墙，旧主题 id 自动迁移）、HarmonyOS Sans 全局字体、哑光纸卡 + 发丝描边与统一字阶、全层级 20 个界面（含平板版式、三级 DangerDialog 统一确认、本地拆解步骤持久化 `TaskStepsStore`）；P0 移出 HiFi 壳与云端 AI 网关，业务回到本地规则与本地存储。详见 `docs/CHANGELOG-2.3.4.md`、`docs/DESIGN-SYSTEM-V7-FULL-COVERAGE.md`

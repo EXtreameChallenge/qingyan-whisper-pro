@@ -133,6 +133,34 @@ export class IntelligenceDao {
     }
   }
 
+  /** 历史流水：显示全部非 IGNORE 提炼记录（置顶优先，其次按时间倒序，最多 200 条） */
+  async getHistory(): Promise<IntelligenceItem[]> {
+    try {
+      const store = this.db.getStore();
+      const result = await store.querySql(
+        `SELECT * FROM intelligence_item
+         WHERE owner_account_id = ?
+         AND category IN ('MENTION_ME', 'TODO', 'IMPORTANT', 'OTHER')
+         ORDER BY priority DESC, timestamp DESC LIMIT 200`,
+        [this.owner()]
+      );
+
+      const items: IntelligenceItem[] = [];
+      try {
+        while (result.goToNextRow()) {
+          items.push(this.rowToItem(result));
+        }
+      } finally {
+        result.close();
+      }
+      return items;
+    } catch (error) {
+      const detail = formatDbError(error);
+      hilog.error(DOMAIN, TAG, 'getHistory failed: %{public}s', detail);
+      throw new Error(`IntelligenceDao.getHistory failed: ${detail}`);
+    }
+  }
+
   /** 待办排序：支持按时间 / 按重要性两种模式 */
   async getTodosSorted(sortBy: string = 'time'): Promise<IntelligenceItem[]> {
     try {
