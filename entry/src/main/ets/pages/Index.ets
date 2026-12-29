@@ -162,6 +162,10 @@ struct Index {
    */
   private colorEventCallback: (data: emitter.EventData) => void = (data: emitter.EventData): void => {
     this.refreshColorMode();
+    // 2.3.6：主题色切换同样走 COLOR_MODE_EVENT_ID（ProfilePage.setTheme 持久化后广播）。
+    // 只在 Tabs.onChange 里 reloadTheme 会让 Dock 选中胶囊停留上一套主题色直到切页；
+    // 收到广播立即重读 palette，保证「我的」里点下新主题时 Dock 同帧跟上。
+    this.reloadTheme();
   };
   /** 首页分类标签（R19：由 Tabs 改为标签行，避免 Tabs 内嵌 List 造成嵌套滚动） */
   private categoryLabels: string[] = ['全部', '@我', '待办', '重要', '其他'];

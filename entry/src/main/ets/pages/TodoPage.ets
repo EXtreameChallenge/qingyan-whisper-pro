@@ -950,6 +950,7 @@ export struct TodoPage {
       .backgroundColor($r('app.color.color_bg_page'))
       .borderRadius(4)
       .padding({ left: 5, right: 5, top: 1, bottom: 1 })
+      .margin({ right: 6, bottom: 4 })
       .maxLines(1)
       .textOverflow({ overflow: TextOverflow.Ellipsis })
       .constraintSize({ maxWidth: 90 })
@@ -991,26 +992,32 @@ export struct TodoPage {
         }
         .width('100%')
 
-        Row({ space: 6 }) {
-          if (item.dueTime && item.dueTime.length > 0) {
-            this.metaTag(this.formatDueTime(item.dueTime))
+        // 2.3.6：元信息改 Flex 自动换行 + 删除按钮独立靠右。
+        // 旧版单行 Row 放「日期+地点+人名+逾期+删除」，窄屏（单屏手机）必溢出裁切且与勾选圈重叠。
+        Row({ space: 4 }) {
+          Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
+            if (item.dueTime && item.dueTime.length > 0) {
+              this.metaTag(this.formatDueTime(item.dueTime))
+            }
+            if (item.location && item.location.length > 0) {
+              this.metaTag(item.location)
+            }
+            if (item.person && item.person.length > 0) {
+              this.metaTag(item.person)
+            }
+            if (this.isOverdue(item)) {
+              Text('逾期' + this.getOverdueDays(item) + '天')
+                .fontFamily(Typography.FAMILY)
+                .fontSize(11)
+                .fontColor($r('app.color.color_overdue'))
+                .backgroundColor($r('app.color.color_overdue_bg'))
+                .borderRadius(4)
+                .padding({ left: 4, right: 4, top: 1, bottom: 1 })
+                .margin({ right: 6, bottom: 4 })
+            }
           }
-          if (item.location && item.location.length > 0) {
-            this.metaTag(item.location)
-          }
-          if (item.person && item.person.length > 0) {
-            this.metaTag(item.person)
-          }
-          if (this.isOverdue(item)) {
-            Text('逾期' + this.getOverdueDays(item) + '天')
-              .fontFamily(Typography.FAMILY)
-              .fontSize(11)
-              .fontColor($r('app.color.color_overdue'))
-              .backgroundColor($r('app.color.color_overdue_bg'))
-              .borderRadius(4)
-              .padding({ left: 4, right: 4, top: 1, bottom: 1 })
-          }
-          Blank()
+          .layoutWeight(1)
+
           Text('删除')
             .fontFamily(Typography.FAMILY)
             .fontSize(11)
@@ -1021,6 +1028,7 @@ export struct TodoPage {
             })
         }
         .width('100%')
+        .alignItems(VerticalAlign.Top)
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
@@ -1034,18 +1042,19 @@ export struct TodoPage {
           Circle()
             .width(32)
             .height(32)
-            .fill($r('app.color.color_todo_accent'))
+            .fill(getThemeAccent())
           SymbolGlyph($r('sys.symbol.checkmark'))
             .fontSize(18)
             .fontColor([Color.White])
         } else {
+          // 2.3.6：描边/完成态改跟当前主题 accent，不再写死紫色资源（8 套主题下青/橙/粉/靛都能对上）
           Circle()
             .width(32)
             .height(32)
             .fill(Color.Transparent)
-            // R21-DARKMODE：写死 #8C4ECDC4 → color_todo_stroke 资源对（dark 档提亮）
-            .stroke($r('app.color.color_todo_stroke'))
+            .stroke(getThemeAccent())
             .strokeWidth(2)
+            .opacity(0.65)
         }
       }
       .width(44)
