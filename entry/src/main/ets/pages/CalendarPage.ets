@@ -4,7 +4,7 @@ import { IntelligenceDao } from '../database/IntelligenceDao';
 import { IntelligenceItem, IntelligenceCategory } from '../models/IntelligenceItem';
 import { notifyDataChanged } from '../services/DataRefreshBus';
 import { ErrorState } from '../components/ErrorState';
-import { FontSize, Layout, Radius, ShadowToken, Typography, Weight, getThemeAccent } from '../constants/DesignTokens';
+import { FontSize, Layout, Radius, ShadowToken, Typography, Weight, getThemeAccent, getThemeAccentSoft } from '../constants/DesignTokens';
 
 const DOMAIN = 0x0006;
 const TAG = 'CalendarPage';
@@ -515,7 +515,7 @@ export struct CalendarPage {
           .padding({ left: 10, right: 10 })
           .textAlign(TextAlign.Center)
           .borderRadius(12)
-          .backgroundColor($r('app.color.color_tag_todo_bg'))
+          .backgroundColor(getThemeAccentSoft())
           .onClick(() => {
             this.newTitle = '';
             this.createHint = '';

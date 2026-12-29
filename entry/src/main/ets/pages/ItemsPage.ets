@@ -81,7 +81,9 @@ export struct ItemsPage {
           this.buildViewToggle()
         }
       }
-      .width('100%')
+      // 宽屏分栏时头部只覆盖左栏（1/3 宽），避免「列表 | 日历」跑到整屏右上角与左栏脱节
+      .width(this.wide ? '33.3%' : '100%')
+      .alignSelf(ItemAlign.Start)
       .padding({ left: 20, right: 20, top: 4, bottom: 12 })
       .alignItems(VerticalAlign.Center)
 

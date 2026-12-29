@@ -806,7 +806,7 @@ export struct TodoPage {
         // R22-FINAL v2：「日历」入口升级为顶部「列表 | 日历」切换 Tab（buildViewModeTab），
         // 本行移除独立日历 chip，顺带消除筛选行宽度溢出隐患。
         ListItem() {
-          Row({ space: 12 }) {
+          Row({ space: this.wideMode ? 6 : 12 }) {
             this.buildFilterTab('全部', 0)
             this.buildFilterTab('未完成', 1)
             this.buildFilterTab('已完成', 2)
@@ -819,7 +819,10 @@ export struct TodoPage {
                 .fontSize(13)
                 .fontColor($r('app.color.color_text_secondary'))
             }
-            .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+            .padding({
+              left: this.wideMode ? 8 : 12, right: this.wideMode ? 8 : 12,
+              top: 6, bottom: 6
+            })
             .backgroundColor($r('app.color.color_bg_card'))
             .borderRadius(16)
             .onClick(() => {
@@ -899,7 +902,7 @@ export struct TodoPage {
       }
       .width('100%')
       .height('100%')
-      .padding({ left: 20, right: 20 })
+      .padding({ left: this.wideMode ? 12 : 20, right: this.wideMode ? 12 : 20 })
       .scrollBar(BarState.Off)
       // R21-BUGFIX：空态下关掉弹性回弹，避免内容不足一屏时整页上下弹
       .edgeEffect(this.filteredItems.length === 0 ? EdgeEffect.None : EdgeEffect.Spring)
@@ -932,7 +935,10 @@ export struct TodoPage {
       .fontSize(14)
       .fontWeight(this.filterIndex === index ? FontWeight.Bold : FontWeight.Normal)
       .fontColor(this.filterIndex === index ? Color.White : $r('app.color.color_text_secondary'))
-      .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+      .padding({
+        left: this.wideMode ? 10 : 16, right: this.wideMode ? 10 : 16,
+        top: 8, bottom: 8
+      })
       .backgroundColor(this.filterIndex === index ? getThemeAccent() : $r('app.color.color_bg_card'))
       .borderRadius(Radius.CARD)
       .onClick(() => {

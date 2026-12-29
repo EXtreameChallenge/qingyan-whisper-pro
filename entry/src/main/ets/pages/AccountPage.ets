@@ -372,23 +372,6 @@ export struct AccountPage {
   }
 
   @Builder
-  modeTab(label: string, active: boolean, mode: string) {
-    Text(label)
-      .fontFamily(Typography.SANS_FAMILY)
-      .fontSize(FontSize.BODY)
-      .fontWeight(active ? Weight.TITLE : Weight.BODY)
-      .fontColor(active ? Color.White : $r('app.color.color_text_secondary'))
-      .textAlign(TextAlign.Center)
-      .layoutWeight(1)
-      .height(40)
-      .backgroundColor(active ? getThemeAccent() : Color.Transparent)
-      .borderRadius(Radius.BUTTON)
-      .onClick(() => {
-        this.switchMode(mode);
-      })
-  }
-
-  @Builder
   buildLoggedOut() {
     // 华为账号卡片
     Column({ space: 14 }) {
@@ -485,8 +468,34 @@ export struct AccountPage {
     // 本地账号卡片
     Column({ space: 14 }) {
       Row() {
-        this.modeTab('登录', this.mode === 'login', 'login')
-        this.modeTab('注册', this.mode === 'register', 'register')
+        // 注意：选中背景/文字色直接读 this.mode，不走带 active 形参的 @Builder——ArkUI 的
+        // @Builder 按值传参不会随 @Local 变化刷新，曾导致切换登录/注册后字段变了高亮不动。
+        Text('登录')
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(FontSize.BODY)
+          .fontWeight(this.mode === 'login' ? Weight.TITLE : Weight.BODY)
+          .fontColor(this.mode === 'login' ? Color.White : $r('app.color.color_text_secondary'))
+          .textAlign(TextAlign.Center)
+          .layoutWeight(1)
+          .height(40)
+          .backgroundColor(this.mode === 'login' ? getThemeAccent() : Color.Transparent)
+          .borderRadius(Radius.BUTTON)
+          .onClick(() => {
+            this.switchMode('login');
+          })
+        Text('注册')
+          .fontFamily(Typography.SANS_FAMILY)
+          .fontSize(FontSize.BODY)
+          .fontWeight(this.mode === 'register' ? Weight.TITLE : Weight.BODY)
+          .fontColor(this.mode === 'register' ? Color.White : $r('app.color.color_text_secondary'))
+          .textAlign(TextAlign.Center)
+          .layoutWeight(1)
+          .height(40)
+          .backgroundColor(this.mode === 'register' ? getThemeAccent() : Color.Transparent)
+          .borderRadius(Radius.BUTTON)
+          .onClick(() => {
+            this.switchMode('register');
+          })
       }
       .width('100%')
       .padding(4)

@@ -764,41 +764,50 @@ export struct ChatPage {
    */
   @Builder
   welcomeBlock() {
-    Column({ space: 18 }) {
-      Column({ space: 8 }) {
-        Text('有什么可以帮你的？')
-          .fontFamily(Typography.FAMILY)
-          .fontSize(22)
-          .fontWeight(Weight.TITLE)
-          .fontColor($r('app.color.color_text_primary'))
-          .textAlign(TextAlign.Center)
-        Text('我会先在你的本地消息库检索相关内容，再用本地规则整理回答（本地检索 · 离线可用）')
-          .fontFamily(Typography.SANS_FAMILY)
-          .fontSize(12.5)
-          .fontColor($r('app.color.color_text_tertiary'))
-          .textAlign(TextAlign.Center)
-          .lineHeight(19)
-      }
-      .alignItems(HorizontalAlign.Center)
-      .width('100%')
+    // 短屏/横屏（如单屏横屏 336vp 高）下欢迎区可用高度会被头部、快捷条和输入栏挤压；
+    // 用 Scroll 承载并给内容 minHeight=100%：空间够时居中，不够时可滚，绝不溢出压住输入栏。
+    Scroll() {
+      Column({ space: 18 }) {
+        Column({ space: 8 }) {
+          Text('有什么可以帮你的？')
+            .fontFamily(Typography.FAMILY)
+            .fontSize(22)
+            .fontWeight(Weight.TITLE)
+            .fontColor($r('app.color.color_text_primary'))
+            .textAlign(TextAlign.Center)
+          Text('我会先在你的本地消息库检索相关内容，再用本地规则整理回答（本地检索 · 离线可用）')
+            .fontFamily(Typography.SANS_FAMILY)
+            .fontSize(12.5)
+            .fontColor($r('app.color.color_text_tertiary'))
+            .textAlign(TextAlign.Center)
+            .lineHeight(19)
+        }
+        .alignItems(HorizontalAlign.Center)
+        .width('100%')
 
-      Column({ space: 10 }) {
-        this.exampleCard('帮我总结今天的任务', '把今天的情报归纳成一张清单')
-        this.exampleCard('我还有哪些没完成？', '按截止时间列出未处理待办')
-        this.exampleCard('谁最近找过我？', '整理 @我 的消息与发送人')
+        Column({ space: 10 }) {
+          this.exampleCard('帮我总结今天的任务', '把今天的情报归纳成一张清单')
+          this.exampleCard('我还有哪些没完成？', '按截止时间列出未处理待办')
+          this.exampleCard('谁最近找过我？', '整理 @我 的消息与发送人')
+        }
+        .width('100%')
+        .constraintSize({ maxWidth: 520 })
       }
       .width('100%')
-      .constraintSize({ maxWidth: 520 })
+      .constraintSize({ minHeight: '100%' })
+      .justifyContent(FlexAlign.Center)
+      .alignItems(HorizontalAlign.Center)
+      // R38：标题栏已隐藏——平板双栏给状态栏下呼吸位即可（单栏由顶部自建栏承担）
+      .padding({
+        left: 24, right: 24, bottom: 12,
+        top: this.wideLayout() ? Layout.CONTENT_TOP_GAP : 0
+      })
     }
     .width('100%')
     .layoutWeight(1)
-    .justifyContent(FlexAlign.Center)
-    .alignItems(HorizontalAlign.Center)
-    // R38：标题栏已隐藏——平板双栏给状态栏下呼吸位即可（单栏由顶部自建栏承担）
-    .padding({
-      left: 24, right: 24, bottom: 12,
-      top: this.wideLayout() ? Layout.CONTENT_TOP_GAP : 0
-    })
+    .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
+    .fadingEdge(false)
   }
 
   /** 示例问题卡片：白底 + 发丝描边 + 16 圆角，点击直接发送 */
