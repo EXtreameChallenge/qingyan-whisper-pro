@@ -35,10 +35,11 @@
   - InsightDetail 四个 tab（来源 / 时段 / 优先级 / 活跃度）与 History 有数据态实拍通过（`insight_detail_*.jpeg`、`history_with_data.jpeg`）。
   - 三屏事项页：头部「待办 / 历史流水」已从整屏居中改为贴左栏起点（`Text` bounds x=311），「列表 / 日历」位于左栏右端 x=875–1173，左栏「按时间」胶囊完整可见（`c-2.3.6-matrix/fix3_triple_items.jpeg`；对应布局 `fix3_triple_items.json`）。
   - 三屏 AI 助理：双栏布局与欢迎区正常、无重叠（`c-2.3.6-matrix/fix3_triple_chat.jpeg`）。
+- D 阶段三平台推送（2026-12-30）：`main` 与 `feat/huawei-account-login` 已推送至 GitHub / GitCode / Gitee，三平台远端引用均指向本次文档更新后的分支 HEAD（提交记录见 `git log`；GitCode / Gitee 的 `main` 由 `e896b26` 快进）。
 
 ## 未验证（NOT VERIFIED）
 
 - 真机运行、真实华为账号 AGC Client ID 登录。
 - 双屏折叠态、平板竖屏、矮窗形态；InsightDetail / History / Calendar 错误态；其余 6 套主题与深色档全矩阵。
 - Calendar 新建日程填写标题后的保存写入与详情联动（本轮只验证弹层外观）；History 页名「历史流水」但数据源只查 `getTodaySummary()` 的语义是否调整待产品确认；Calendar 新建日程弹层顶部栏未盖遮罩、Dock 浮在遮罩上的观感是否算缺陷待定。
-- 本轮 2.3.7 正式包未重复走账号全流程与三屏事项实拍（细项证据来自同源代码的 cfix2 包）；三平台 Git 推送未执行。
+- 本轮 2.3.7 正式包未重复走账号全流程与三屏事项实拍（细项证据来自同源代码的 cfix2 包）。
