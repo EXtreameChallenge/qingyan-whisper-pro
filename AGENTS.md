@@ -67,7 +67,7 @@ build-profile.json5.example                # 签名配置脱敏模板
 
 ## 六、当前设计落地与交接（2026-12-29 实况）
 
-- **工作区真实进度（2026-12-29 收口）**：`AppScope/app.json5` 为 **2.3.6**（versionCode `2300006`）；当前分支 `feat/huawei-account-login`，本地提交链 `bdb1a1c` 2.3.5 → `71fb0e5` 文档路径 → `79c0f6f` 设计/文档归档 → `30fad71` 忽略规则 → `bf95215` V7/P0 累计源码 → `ea9c216` 签名工具 → `71ed46b` 文档状态 → 2.3.6 运行态缺陷修复提交，**领先 `gh`，全部未推送**。分批执行记录见 `_workspace/.agent-collaboration/handoffs/2026-12-29-commit-split-plan.md`；`HANDOFF.md` 已由 `.gitignore` 忽略，只留本地。
+- **工作区真实进度（2026-12-29 收口）**：`AppScope/app.json5` 为 **2.3.6**（versionCode `2300006`）；当前分支 `feat/huawei-account-login`，本地提交链 `bdb1a1c` 2.3.5 → `71fb0e5` 文档路径 → `79c0f6f` 设计/文档归档 → `30fad71` 忽略规则 → `bf95215` V7/P0 累计源码 → `ea9c216` 签名工具 → `71ed46b` 文档状态 → `d566a8b` 2.3.6 运行态缺陷修复，**领先 `gh`，全部未推送**。分批执行记录见 `_workspace/.agent-collaboration/handoffs/2026-12-29-commit-split-plan.md`；`HANDOFF.md` 已由 `.gitignore` 忽略，只留本地。
 - **P0 基线清理（用户 2026-12-27 拍板并已执行）**：①移出 HiFi 壳、在主仓真壳上用原生组件 + Service/DAO 真数据落地 V7；②剥离云端 AI 网关与外部端点（`server/` 后端、`CloudGatewayService`、`GatewayDefaults`、`scripts/hifi`、`tools/hifi`、HiFi 屏壳等已移出主源码树，备份在 `_workspace/.agent-collaboration/backups/removed-20261226-hifi-cloud/`）。记录见 `_workspace/.agent-collaboration/reports/pro-v7-p0-baseline-cleanup.md`。
 - **V6.1 四项决策已确认**：用户于 2026-12-27 拍板全部按推荐方案执行（记录见 `_workspace/.agent-collaboration/handoffs/2026-12-27-mainrepo-b0b4-task-brief.md` §7），不再是待确认项。
 - **V7 B0→B4 已落地到 ArkUI 工作区**：令牌/8 主题/字体/Dock 取色、分段收敛与三态、二级页、三级浮层 `DangerDialog`、本地拆解步骤持久化（`TaskStepsStore`）等已写入 `entry/src/main/ets/`。总结报告：`_workspace/.agent-collaboration/reports/pro-v7-b4-summary.md`。
